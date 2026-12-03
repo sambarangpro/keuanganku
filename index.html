@@ -3427,7 +3427,7 @@
       'html.dark .kpdtf-prev{background:#0f172a;border-color:#334155}',
       '.kpdtf-prev svg{display:block;margin:0 auto;max-width:100%;height:auto}',
       '.kpdtf-pl{border:1px solid #e2e8f0;border-radius:14px;padding:10px 12px}html.dark .kpdtf-pl{border-color:#334155}',
-      '.kpdtf-pl-top{display:flex;align-items:center;justify-content:space-between;gap:8px}',
+      '.kpdtf-pl-top{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer}',
       '.kpdtf-pl-sum{font-size:11px;color:#64748b;margin-top:2px;line-height:1.45}',
       '.kpdtf-pl-btn{border:0;background:transparent;color:#059669;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap;padding:4px 0}',
       '.kpdtf-pl-ed{display:none;margin-top:10px}.kpdtf-pl.open .kpdtf-pl-ed{display:block}',
@@ -3479,7 +3479,7 @@
         '<div id="kpdtf-rows">' + rowHtml() + '</div>' +
         '<button type="button" class="kpdtf-add" id="kpdtf-add">+ Tambah desain</button>' +
       '</div>' +
-      '<div class="kpdtf-pl" id="kpdtf-pl"><div class="kpdtf-pl-top"><div><label class="font-bold text-gray-500">Daftar Harga Vendor <span style="font-weight:600;color:#94a3b8">(opsional)</span></label><p class="kpdtf-pl-sum" id="kpdtf-pl-sum"></p></div><button type="button" class="kpdtf-pl-btn" id="kpdtf-pl-tog">Atur</button></div>' +
+      '<div class="kpdtf-pl" id="kpdtf-pl"><div class="kpdtf-pl-top"><div><label class="font-bold text-gray-500" style="cursor:pointer">Daftar Harga Cetak</label><p class="kpdtf-pl-sum" id="kpdtf-pl-sum"></p></div><button type="button" class="kpdtf-pl-btn" id="kpdtf-pl-tog">Atur</button></div>' +
         '<div class="kpdtf-pl-ed"><p class="kpdtf-hint" style="margin:0 0 8px">Isi harga per panjang (lebar film tetap). Contoh: mulai 0 cm = 1.000/cm, mulai 30 cm = 500/cm, mulai 100 cm = 30.000/meter, mulai 1000 cm (10 m) = 25.000/meter. Aplikasi otomatis memilih harga <b>termurah</b>, termasuk bila lebih hemat ditagih sedikit lebih panjang.</p>' +
           '<div class="kpdtf-ph"><span>Mulai dari (cm)</span><span>Harga (Rp)</span><span>Dihitung</span><span></span></div>' +
           '<div id="kpdtf-pl-rows"></div>' +
@@ -3515,7 +3515,7 @@
         ins[3].focus(); ins[3].select && ins[3].select();
         clearRes();
       } else if (t.id === 'kpdtf-go') calc();
-      else if (t.id === 'kpdtf-pl-tog') { var pl = $('kpdtf-pl'); if (pl.classList.contains('open')) { pl.classList.remove('open'); paintPl(); } else { fillPl(); pl.classList.add('open'); $('kpdtf-pl-tog').textContent = 'Tutup'; } }
+      else if (t.id === 'kpdtf-pl-tog' || (t.closest && t.closest('.kpdtf-pl-top') && !$('kpdtf-pl').classList.contains('open'))) { var pl = $('kpdtf-pl'); if (pl.classList.contains('open')) { pl.classList.remove('open'); paintPl(); } else { fillPl(); pl.classList.add('open'); $('kpdtf-pl-tog').textContent = 'Tutup'; } }
       else if (t.id === 'kpdtf-pl-add') { $('kpdtf-pl-rows').insertAdjacentHTML('beforeend', plRow()); $('kpdtf-pl-rows').lastElementChild.querySelector('input').focus(); }
       else if (t.classList.contains('kpdtf-pl-del')) { var pr = $('kpdtf-pl-rows'); if (pr.children.length > 1) t.parentNode.remove(); else t.parentNode.querySelectorAll('input').forEach(function (i) { i.value = ''; }); }
       else if (t.id === 'kpdtf-pl-save') savePl();
@@ -3555,9 +3555,9 @@
   function paintPl() {
     var s = $('kpdtf-pl-sum'), b = $('kpdtf-pl-tog'); if (!s) return;
     var d = getPl();
-    if (!d.tiers.length) { s.textContent = 'Belum diatur. Isi bila ingin sekalian tahu perkiraan biayanya.'; if (b) b.textContent = 'Atur'; return; }
-    s.innerHTML = d.tiers.map(function (x) { return esc(tierText(x)); }).join('<br>') + (d.round ? '<br>Pembulatan: per ' + fmtLen(d.round) : '');
-    if (b) b.textContent = 'Ubah';
+    if (!d.tiers.length) { s.textContent = 'Belum diatur (opsional)'; if (b) b.textContent = 'Atur ›'; return; }
+    s.textContent = d.tiers.length + ' patokan · harga termurah otomatis';
+    if (b) b.textContent = 'Ubah ›';
   }
   function fillPl() {
     var d = getPl();
@@ -3702,7 +3702,7 @@
       if (hemat > 0.5) h += '<div class="kpdtf-tier">Rekomendasi termurah: tagih sebagai <b>' + fmtLen(Math.round(Q.best.Lb * 10) / 10) + '</b> (' + esc(tierText(Q.best.tier)) + ').<br><span style="font-weight:600">Bila dihitung sesuai panjang (' + fmtLen(Math.round(Q.Lr * 10) / 10) + ', ' + esc(tierText(Q.normal.tier)) + '): ' + rp(Q.normal.cost) + ' · lebih hemat ' + rp(hemat) + '</span></div>';
       else h += '<div class="kpdtf-tier">Patokan dipakai: ' + esc(tierText(Q.best.tier)) + (Q.round ? ' · dibulatkan per ' + fmtLen(Q.round) : '') + '</div>';
     }
-    else h += '<p class="kpdtf-hint" style="margin-top:8px">Atur "Daftar Harga Vendor" di atas untuk sekalian melihat perkiraan biaya.</p>';
+    else h += '<p class="kpdtf-hint" style="margin-top:8px">Atur "Daftar Harga Cetak" di atas untuk sekalian melihat perkiraan biaya.</p>';
 
     h += '<table class="kpdtf-tbl"><tr><th>Desain</th><th>Ukuran</th><th style="text-align:right">Qty</th>' + (price > 0 ? '<th style="text-align:right">Biaya/pcs</th>' : '') + '</tr>';
     types.forEach(function (t, i) {
