@@ -3426,6 +3426,18 @@
       '.kpdtf-prev{margin-top:12px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:8px;overflow:hidden}',
       'html.dark .kpdtf-prev{background:#0f172a;border-color:#334155}',
       '.kpdtf-prev svg{display:block;margin:0 auto;max-width:100%;height:auto}',
+      '.kpdtf-pl{border:1px solid #e2e8f0;border-radius:14px;padding:10px 12px}html.dark .kpdtf-pl{border-color:#334155}',
+      '.kpdtf-pl-top{display:flex;align-items:center;justify-content:space-between;gap:8px}',
+      '.kpdtf-pl-sum{font-size:11px;color:#64748b;margin-top:2px;line-height:1.45}',
+      '.kpdtf-pl-btn{border:0;background:transparent;color:#059669;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap;padding:4px 0}',
+      '.kpdtf-pl-ed{display:none;margin-top:10px}.kpdtf-pl.open .kpdtf-pl-ed{display:block}',
+      '.kpdtf-ph,.kpdtf-pr{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.2fr) minmax(0,1.1fr) 28px;gap:6px;align-items:center}',
+      '.kpdtf-ph{font-size:9.5px;font-weight:800;color:#64748b;text-transform:uppercase;padding:0 2px}',
+      '.kpdtf-pr{margin-top:6px}',
+      '.kpdtf-pr input,.kpdtf-pr select,.kpdtf-rnd{width:100%;min-width:0;padding:8px 6px;border:1px solid #cbd5e1;border-radius:10px;background:transparent;font-weight:700;font-size:12px;outline:none;color:inherit}',
+      'html.dark .kpdtf-pr input,html.dark .kpdtf-pr select,html.dark .kpdtf-rnd{border-color:#475569;background:#0f172a}',
+      '.kpdtf-pl-save{margin-top:10px;width:100%;padding:9px;border:0;border-radius:12px;background:#059669;color:#fff;font-weight:800;font-size:12px;cursor:pointer}',
+      '.kpdtf-tier{margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(5,150,105,.08);font-size:11px;font-weight:700;color:#065f46}html.dark .kpdtf-tier{color:#6ee7b7}',
       '.kpdtf-err{margin-top:10px;padding:10px 12px;border-radius:12px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-weight:700;font-size:11.5px}'
     ].join('');
     document.head.appendChild(s);
@@ -3467,7 +3479,14 @@
         '<div id="kpdtf-rows">' + rowHtml() + '</div>' +
         '<button type="button" class="kpdtf-add" id="kpdtf-add">+ Tambah desain</button>' +
       '</div>' +
-      '<div><label class="font-bold text-gray-500">Harga Cetak per Meter <span style="font-weight:600;color:#94a3b8">(opsional)</span></label><input type="text" id="kpdtf-price" placeholder="Kosongkan jika hanya ingin tahu ukuran" oninput="formatInputNominal(this)" class="' + INP + ' font-mono-data"></div>' +
+      '<div class="kpdtf-pl" id="kpdtf-pl"><div class="kpdtf-pl-top"><div><label class="font-bold text-gray-500">Daftar Harga Vendor <span style="font-weight:600;color:#94a3b8">(opsional)</span></label><p class="kpdtf-pl-sum" id="kpdtf-pl-sum"></p></div><button type="button" class="kpdtf-pl-btn" id="kpdtf-pl-tog">Atur</button></div>' +
+        '<div class="kpdtf-pl-ed"><p class="kpdtf-hint" style="margin:0 0 8px">Isi patokan harga dari vendor. Aplikasi memilih patokan otomatis sesuai panjang cetak: dipakai baris dengan "mulai dari" terbesar yang masih tercapai.</p>' +
+          '<div class="kpdtf-ph"><span>Mulai dari (cm)</span><span>Harga (Rp)</span><span>Dihitung</span><span></span></div>' +
+          '<div id="kpdtf-pl-rows"></div>' +
+          '<button type="button" class="kpdtf-add" id="kpdtf-pl-add">+ Tambah patokan harga</button>' +
+          '<div style="margin-top:10px"><label class="font-bold text-gray-500" style="font-size:11px">Pembulatan panjang yang ditagih</label><select id="kpdtf-rnd" class="kpdtf-rnd" style="margin-top:4px"><option value="0">Tidak dibulatkan (sesuai cm)</option><option value="10">Dibulatkan ke atas per 10 cm</option><option value="50">Dibulatkan ke atas per 50 cm</option><option value="100">Dibulatkan ke atas per 1 meter</option></select></div>' +
+          '<button type="button" class="kpdtf-pl-save" id="kpdtf-pl-save">Simpan daftar harga</button>' +
+        '</div></div>' +
       '<button type="button" id="kpdtf-go" class="w-full py-3 bg-emerald-600 text-white font-bold rounded-xl shadow mt-2 hover:brightness-110">Hitung Ukuran Cetak</button>' +
       '<div id="kpdtf-result"></div>';
     formM.parentNode.insertBefore(f, formM.nextSibling);
@@ -3496,9 +3515,77 @@
         ins[3].focus(); ins[3].select && ins[3].select();
         clearRes();
       } else if (t.id === 'kpdtf-go') calc();
+      else if (t.id === 'kpdtf-pl-tog') { var pl = $('kpdtf-pl'); if (pl.classList.contains('open')) { pl.classList.remove('open'); paintPl(); } else { fillPl(); pl.classList.add('open'); $('kpdtf-pl-tog').textContent = 'Tutup'; } }
+      else if (t.id === 'kpdtf-pl-add') { $('kpdtf-pl-rows').insertAdjacentHTML('beforeend', plRow()); $('kpdtf-pl-rows').lastElementChild.querySelector('input').focus(); }
+      else if (t.classList.contains('kpdtf-pl-del')) { var pr = $('kpdtf-pl-rows'); if (pr.children.length > 1) t.parentNode.remove(); else t.parentNode.querySelectorAll('input').forEach(function (i) { i.value = ''; }); }
+      else if (t.id === 'kpdtf-pl-save') savePl();
     });
-    f.addEventListener('input', function (e) { if (e.target.tagName === 'INPUT') clearRes(); });
+    f.addEventListener('input', function (e) {
+      if (e.target.dataset && e.target.dataset.pk === 'p') { try { formatInputNominal(e.target); } catch (x) {} }
+      if (e.target.tagName === 'INPUT' && !e.target.closest('#kpdtf-pl')) clearRes();
+    });
+    paintPl();
     return true;
+  }
+
+  /* ---------- daftar harga vendor (disimpan di data akun, ikut sinkron) ---------- */
+  var UNIT = { m: 'per meter', cm: 'per cm', flat: 'harga tetap' };
+  function store() { try { if (typeof globalData === 'object' && globalData) return globalData; } catch (e) {} return null; }
+  function getPl() {
+    var g = store(), d = g && g.dtfPriceList;
+    if (!d) { try { d = JSON.parse(localStorage.getItem('KP_DTF_PRICE') || 'null'); } catch (e) {} }
+    d = d || {}; return { tiers: Array.isArray(d.tiers) ? d.tiers : [], round: +d.round || 0 };
+  }
+  function setPl(d) {
+    var g = store();
+    if (g) g.dtfPriceList = d;
+    try { localStorage.setItem('KP_DTF_PRICE', JSON.stringify(d)); } catch (e) {}
+    try { if (typeof saveStorageData === 'function') saveStorageData(); } catch (e) {}
+  }
+  function plRow(r) {
+    r = r || {};
+    var u = r.u || 'm';
+    return '<div class="kpdtf-pr"><input type="text" inputmode="decimal" data-pk="f" placeholder="0" value="' + esc(r.f != null ? String(r.f).replace('.', ',') : '') + '">' +
+      '<input type="text" inputmode="numeric" data-pk="p" placeholder="0" value="' + esc(r.p ? fmt(r.p) : '') + '">' +
+      '<select data-pk="u">' + Object.keys(UNIT).map(function (k) { return '<option value="' + k + '"' + (k === u ? ' selected' : '') + '>' + UNIT[k] + '</option>'; }).join('') + '</select>' +
+      '<button type="button" class="kpdtf-del kpdtf-pl-del" aria-label="Hapus">×</button></div>';
+  }
+  function tierText(x) { return (x.f > 0 ? '≥ ' + fmtLen(x.f) : 'Mulai 0 cm') + ': ' + rp(x.p) + (x.u === 'flat' ? ' (harga tetap)' : ' ' + UNIT[x.u]); }
+  function fmtLen(cm) { return cm >= 100 && cm % 100 === 0 ? fmt(cm / 100) + ' m' : fmt(cm, cm % 1 ? 1 : 0) + ' cm'; }
+  function paintPl() {
+    var s = $('kpdtf-pl-sum'), b = $('kpdtf-pl-tog'); if (!s) return;
+    var d = getPl();
+    if (!d.tiers.length) { s.textContent = 'Belum diatur. Isi bila ingin sekalian tahu perkiraan biayanya.'; if (b) b.textContent = 'Atur'; return; }
+    s.innerHTML = d.tiers.map(function (x) { return esc(tierText(x)); }).join('<br>') + (d.round ? '<br>Pembulatan: per ' + fmtLen(d.round) : '');
+    if (b) b.textContent = 'Ubah';
+  }
+  function fillPl() {
+    var d = getPl();
+    $('kpdtf-pl-rows').innerHTML = (d.tiers.length ? d.tiers : [{ f: 0, u: 'm' }]).map(plRow).join('');
+    $('kpdtf-rnd').value = String(d.round || 0);
+  }
+  function savePl() {
+    var tiers = [], bad = '';
+    Array.prototype.forEach.call(document.querySelectorAll('#kpdtf-pl-rows .kpdtf-pr'), function (r) {
+      var f = num(r.querySelector('[data-pk=f]').value), p = rpNum(r.querySelector('[data-pk=p]').value), u = r.querySelector('[data-pk=u]').value;
+      if (!p) return;
+      if (f < 0) bad = 'Panjang tidak boleh minus.';
+      tiers.push({ f: f, p: p, u: u });
+    });
+    if (bad) { try { kpAlert(bad); } catch (e) {} return; }
+    tiers.sort(function (a, b) { return a.f - b.f; });
+    setPl({ tiers: tiers, round: +$('kpdtf-rnd').value || 0 });
+    $('kpdtf-pl').classList.remove('open'); paintPl();
+    try { if (typeof kpToast === 'function') kpToast('Daftar harga DTF disimpan'); } catch (e) {}
+    if ($('kpdtf-result') && $('kpdtf-result').innerHTML) calc();
+  }
+  function quote(L) {
+    var d = getPl(); if (!d.tiers.length) return null;
+    var Lb = d.round ? Math.ceil(L / d.round - 1e-9) * d.round : L;
+    var tier = d.tiers[0];
+    d.tiers.forEach(function (x) { if (x.f <= Lb + 1e-9) tier = x; });
+    var cost = tier.u === 'flat' ? tier.p : tier.u === 'cm' ? tier.p * Lb : tier.p * Lb / 100;
+    return { Lb: Lb, tier: tier, cost: cost, round: d.round };
   }
 
   function clearRes() { var r = $('kpdtf-result'); if (r && r.innerHTML) r.innerHTML = ''; }
@@ -3587,7 +3674,7 @@
     var L = res.length, m = L / 100, round10 = Math.ceil(L / 10) / 10;
     var area = types.reduce(function (a, t) { return a + t.w * t.h * t.q; }, 0);
     var eff = area / (W * L) * 100;
-    var price = rpNum($('kpdtf-price').value), cost = price * m;
+    var Q = quote(L), price = Q ? 1 : 0, cost = Q ? Q.cost : 0;
     var name = ($('kpdtf-name').value || '').trim();
 
     var h = '<div class="kpdtf-res">';
@@ -3596,8 +3683,10 @@
     h += '<p class="kpdtf-hint">' + fmt(L, 1) + ' cm × lebar ' + fmt(W, 1) + ' cm · dibulatkan ' + fmt(round10, 1) + ' m</p>';
     h += '<div class="kpdtf-stats"><div><span class="kpdtf-k">Total desain</span><b>' + fmt(total) + ' pcs</b></div>' +
       '<div><span class="kpdtf-k">Film terpakai desain</span><b>' + fmt(eff, 0) + '%</b></div>';
-    if (price > 0) h += '<div><span class="kpdtf-k">Harga per meter</span><b>' + rp(price) + '</b></div><div><span class="kpdtf-k">Estimasi biaya cetak</span><b style="color:#047857">' + rp(cost) + '</b></div>';
+    if (Q) h += '<div><span class="kpdtf-k">Panjang ditagih</span><b>' + fmt(Q.Lb / 100, 2) + ' m</b></div><div><span class="kpdtf-k">Estimasi biaya cetak</span><b style="color:#047857">' + rp(cost) + '</b></div>';
     h += '</div>';
+    if (Q) h += '<div class="kpdtf-tier">Patokan dipakai: ' + esc(tierText(Q.tier)) + (Q.round ? ' · dibulatkan per ' + fmtLen(Q.round) : '') + '</div>';
+    else h += '<p class="kpdtf-hint" style="margin-top:8px">Atur "Daftar Harga Vendor" di atas untuk sekalian melihat perkiraan biaya.</p>';
 
     h += '<table class="kpdtf-tbl"><tr><th>Desain</th><th>Ukuran</th><th style="text-align:right">Qty</th>' + (price > 0 ? '<th style="text-align:right">Biaya/pcs</th>' : '') + '</tr>';
     types.forEach(function (t, i) {
