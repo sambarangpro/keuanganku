@@ -2721,7 +2721,7 @@
       a: '<ul><li><b>Utang</b>: catat lewat Transaksi jenis <b>Bayar Cicilan / Utang</b> › "+ Tambah utang baru". Isi total, cicilan per bulan, dan tanggal bayar.</li><li><b>Piutang</b> (uang Anda dipinjam orang): pilih "+ Tambah piutang baru", bisa diatur per cicilan.</li><li>Jadwal jatuh tempo muncul otomatis di <b>ikon lonceng</b>.</li><li>Rekap lengkap ada di Rekapitulasi › Utang & Cicilan / Piutang.</li></ul>',
       act: [] },
     { id: 'tabungan', c: 'fitur', t: 'Sinking fund & target impian',
-      k: 'sinking fund|tabungan|target|impian|goal|umroh|kurban|dana darurat|menabung|setoran',
+      k: 'sinking fund|tabungan|target|impian|goal|umroh|kurban|dana darurat|dana cadangan|menabung|setoran',
       a: '<ul><li><b>Sinking fund</b>: tabungan bertahap untuk pengeluaran yang pasti datang (kurban, biaya sekolah, pajak kendaraan).</li><li><b>Target & impian</b>: isi nominal dan tanggal target, aplikasi menghitung setoran per bulan.</li><li>Setor lewat Transaksi jenis Tabungan ke pos yang dipilih.</li></ul>',
       act: [] },
     { id: 'emas', c: 'fitur', t: 'Aset emas & perak',
@@ -9055,8 +9055,8 @@
             <!-- 5. PANEL INVEST / SAVINGS -->
             <div id="db-panel-invest" class="setup-db-panel hidden space-y-4">
               <div class="p-3 bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-900/50 rounded-xl text-xs text-cyan-900 dark:text-cyan-200 leading-relaxed">
-                <b>Fungsi & Tujuan:</b> Akumulasi simpanan kas yang disisihkan secara likuid untuk dana darurat, tabungan masa depan, atau instrumen pertumbuhan uang.<br>
-                <span class="text-cyan-700 dark:text-cyan-300"><b>Contoh:</b> Dana Darurat, Tabungan Emas, Reksa Dana Syariah, Simpanan Modal Usaha, Tabungan Hari Tua.</span>
+                <b>Fungsi & Tujuan:</b> Akumulasi simpanan kas yang disisihkan secara likuid untuk dana cadangan, tabungan masa depan, atau instrumen pertumbuhan uang.<br>
+                <span class="text-cyan-700 dark:text-cyan-300"><b>Contoh:</b> Dana Cadangan, Tabungan Emas, Reksa Dana Syariah, Simpanan Modal Usaha, Tabungan Hari Tua.</span>
               </div>
               <div id="setup-invest-list" class="space-y-3"></div>
               <button onclick="addValuedCategory('investData', 'Invest')" class="w-full py-2.5 bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer">
@@ -14998,7 +14998,7 @@ function formatReadableSheets(ss, parsed) {
         },
         goalsData: {
           "Beli MacBook Pro M3": { target: 28000000, initial: 21000000, durationMonths: 6, deadline: y + "-12-15", timeframeVal: "45 Hari Lagi", used: 0 },
-          "Dana Darurat 12 Bulan": { target: 50000000, initial: 37500000, durationMonths: 12, deadline: (y+1) + "-04-30", timeframeVal: "6 Bulan Lagi", used: 0 },
+          "Dana Cadangan 12 Bulan": { target: 50000000, initial: 37500000, durationMonths: 12, deadline: (y+1) + "-04-30", timeframeVal: "6 Bulan Lagi", used: 0 },
           "Tabungan Umroh Bareng Orang Tua": { target: 70000000, initial: 49000000, durationMonths: 12, deadline: (y+1) + "-08-31", timeframeVal: "10 Bulan Lagi", used: 0 }
         },
         receivablesData: {},
@@ -15551,7 +15551,7 @@ function formatReadableSheets(ss, parsed) {
       { id: 'pos_cicilan', name: 'Cicilan & Utang Rutin', icon: 'credit_card', color: '#f43f5e', pct: 25, amount: 1000000 },
       { id: 'pos_tagihan', name: 'Tagihan Wajib (Listrik, Air, Wifi)', icon: 'receipt_long', color: '#3b82f6', pct: 15, amount: 600000 },
       { id: 'pos_kebutuhan', name: 'Kebutuhan Pokok & Belanja Dapur', icon: 'shopping_basket', color: '#f59e0b', pct: 35, amount: 1400000 },
-      { id: 'pos_tabungan', name: 'Tabungan & Dana Darurat', icon: 'savings', color: '#10b981', pct: 15, amount: 600000 },
+      { id: 'pos_tabungan', name: 'Tabungan & Dana Cadangan', icon: 'savings', color: '#10b981', pct: 15, amount: 600000 },
       { id: 'pos_zakat', name: 'Zakat, Sedekah & Orang Tua', icon: 'volunteer_activism', color: '#14b8a6', pct: 5, amount: 200000 },
       { id: 'pos_hiburan', name: 'Hiburan & Keinginan Pribadi', icon: 'sports_esports', color: '#a855f7', pct: 5, amount: 200000 }
     ];
@@ -15613,13 +15613,13 @@ function formatReadableSheets(ss, parsed) {
         budgetAllocItems = [
           { id: 'pos_kebutuhan', name: 'Kebutuhan Pokok & Belanja (40%)', icon: 'shopping_basket', color: '#3b82f6', pct: 40, amount: Math.round(income * 0.4) },
           { id: 'pos_cicilan', name: 'Cicilan & Utang Maksimal (30%)', icon: 'credit_card', color: '#f43f5e', pct: 30, amount: Math.round(income * 0.3) },
-          { id: 'pos_tabungan', name: 'Tabungan & Dana Darurat (20%)', icon: 'savings', color: '#10b981', pct: 20, amount: Math.round(income * 0.2) },
+          { id: 'pos_tabungan', name: 'Tabungan & Dana Cadangan (20%)', icon: 'savings', color: '#10b981', pct: 20, amount: Math.round(income * 0.2) },
           { id: 'pos_zakat', name: 'Zakat, Sedekah & Kebaikan (10%)', icon: 'volunteer_activism', color: '#14b8a6', pct: 10, amount: Math.round(income * 0.1) }
         ];
       } else if (type === '70_20_10') {
         budgetAllocItems = [
           { id: 'pos_hidup_cicilan', name: 'Biaya Hidup, Tagihan & Cicilan (70%)', icon: 'receipt_long', color: '#f59e0b', pct: 70, amount: Math.round(income * 0.7) },
-          { id: 'pos_tabungan', name: 'Tabungan & Dana Darurat (20%)', icon: 'savings', color: '#10b981', pct: 20, amount: Math.round(income * 0.2) },
+          { id: 'pos_tabungan', name: 'Tabungan & Dana Cadangan (20%)', icon: 'savings', color: '#10b981', pct: 20, amount: Math.round(income * 0.2) },
           { id: 'pos_cadangan', name: 'Dana Cadangan Tak Terduga (10%)', icon: 'shield', color: '#6366f1', pct: 10, amount: Math.round(income * 0.1) }
         ];
       } else if (type === 'default') {
@@ -15627,7 +15627,7 @@ function formatReadableSheets(ss, parsed) {
           { id: 'pos_cicilan', name: 'Cicilan & Utang Rutin', icon: 'credit_card', color: '#f43f5e', pct: 25, amount: Math.round(income * 0.25) },
           { id: 'pos_tagihan', name: 'Tagihan Wajib (Listrik, Air, Wifi)', icon: 'receipt_long', color: '#3b82f6', pct: 15, amount: Math.round(income * 0.15) },
           { id: 'pos_kebutuhan', name: 'Kebutuhan Pokok & Belanja Dapur', icon: 'shopping_basket', color: '#f59e0b', pct: 35, amount: Math.round(income * 0.35) },
-          { id: 'pos_tabungan', name: 'Tabungan & Dana Darurat', icon: 'savings', color: '#10b981', pct: 15, amount: Math.round(income * 0.15) },
+          { id: 'pos_tabungan', name: 'Tabungan & Dana Cadangan', icon: 'savings', color: '#10b981', pct: 15, amount: Math.round(income * 0.15) },
           { id: 'pos_zakat', name: 'Zakat, Sedekah & Orang Tua', icon: 'volunteer_activism', color: '#14b8a6', pct: 5, amount: Math.round(income * 0.05) },
           { id: 'pos_hiburan', name: 'Hiburan & Keinginan Pribadi', icon: 'sports_esports', color: '#a855f7', pct: 5, amount: Math.round(income * 0.05) }
         ];
@@ -17859,7 +17859,7 @@ function formatReadableSheets(ss, parsed) {
         badgeColor = "bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 border-blue-200 dark:border-blue-800";
         statusText = "⚖️ SEHAT (3-6 Bln)";
         barGradient = "from-blue-500 to-cyan-500";
-        advice = "Kas memenuhi standar dana darurat. Pertahankan arus kas ini.";
+        advice = "Kas memenuhi standar dana cadangan. Pertahankan arus kas ini.";
       }
 
       let progressPct = Math.min(100, Math.round((m / 6) * 100));
@@ -19883,7 +19883,7 @@ function formatReadableSheets(ss, parsed) {
         iconColor: 'text-cyan-600 dark:text-cyan-400',
         bgIcon: 'bg-cyan-500/10 dark:bg-cyan-500/20',
         badgeColor: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800',
-        desc: 'Simpanan dana darurat, tabungan emas, reksa dana syariah, & modal usaha.',
+        desc: 'Simpanan dana cadangan, tabungan emas, reksa dana syariah, & modal usaha.',
         getCount: () => (globalData.investData ? Object.keys(globalData.investData).length : 0),
         getCountUnit: () => 'Instrumen',
         getPreview: () => {
