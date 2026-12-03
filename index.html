@@ -4121,13 +4121,18 @@
     } catch (e) {}
 
     var low = d.confidence && d.confidence < 0.7;
+    var td = new Date(), today = td.getFullYear() + '-' + String(td.getMonth() + 1).padStart(2, '0') + '-' + String(td.getDate()).padStart(2, '0');
+    var oldDate = d.date && d.date !== today;
     var h = '<b>' + (low ? 'Terbaca, tapi kurang yakin.' : 'Nota terbaca ✓') + '</b> ' + esc(d.merchant || '') + ' · <b>' + rp(d.total) + '</b>' +
       (d.date ? ' · ' + esc(new Date(d.date + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })) : '') +
       '<br>Terisi: ' + filled.join(', ') + (att ? ', foto jadi bukti' : '') + '.' +
       (!catOk ? ' Kategori pilih sendiri.' : '') +
       ' Pilih akun "Dari", periksa lagi, lalu simpan.' +
+      (oldDate ? '<br><b>⚠ Tanggal diisi dari nota (' + esc(new Date(d.date + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })) + '), bukan hari ini.</b> <button type="button" id="kpst-today" style="border:0;background:transparent;color:#2563eb;font-weight:800;text-decoration:underline;cursor:pointer;padding:0">Pakai tanggal hari ini</button>' : '') +
       (d.note ? '<br><i>' + esc(d.note) + '</i>' : '');
-    show(low ? 'warn' : 'ok', h);
+    show(low || oldDate ? 'warn' : 'ok', h);
+    var tb = $('kpst-today');
+    if (tb) tb.onclick = function () { setInput('tx-date', today); tb.parentNode.removeChild(tb); };
     try { $('tx-amount').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
   }
 
@@ -4142,6 +4147,80 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(function () { start(); wrapNav(); }, 700); });
   else setTimeout(function () { start(); wrapNav(); }, 700);
   window.addEventListener('load', function () { setTimeout(function () { start(); wrapNav(); }, 1200); });
+})();
+</script>
+  <script>
+/* Edit Riwayat Transaksi: tanggal bisa diubah (jam pencatatan tetap) */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  var DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+  function fmtDT(ymd, oldDT) {
+    var p = ymd.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+    var m = String(oldDT || '').match(/\((\d{1,2}:\d{2})\)\s*$/) || String(oldDT || '').match(/(\d{1,2}:\d{2})/);
+    var hm = m ? m[1] : (function () { var n = new Date(); return String(n.getHours()).padStart(2, '0') + ':' + String(n.getMinutes()).padStart(2, '0'); })();
+    return DAYS[d.getDay()] + ', ' + p[2] + ' ' + MON[d.getMonth()] + ' ' + p[0] + ' (' + hm + ')';
+  }
+  function txDate(tx) {
+    if (tx.rawDate && /^\d{4}-\d{2}-\d{2}$/.test(tx.rawDate)) return tx.rawDate;
+    var m = String(tx.dateTime || '').match(/(\d{1,2}) (\w{3}) (\d{4})/);
+    if (m) { var mi = MON.indexOf(m[2]); if (mi >= 0) return m[3] + '-' + String(mi + 1).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0'); }
+    return '';
+  }
+
+  function mount() {
+    if ($('edit-tx-date')) return true;
+    var name = $('edit-tx-name'); if (!name) return false;
+    var row = document.createElement('div');
+    row.innerHTML = '<label class="font-bold uppercase text-gray-500">Tanggal</label><input type="date" id="edit-tx-date" class="w-full p-2 border rounded-xl bg-surface text-on-surface font-bold mt-1">';
+    var host = name.parentNode; host.parentNode.insertBefore(row, host);
+    return true;
+  }
+
+  function wrap() {
+    var o = window.openEditModal, s = window.saveEditedTransaction;
+    if (typeof o === 'function' && !o.__kped) {
+      var wo = function (idx) {
+        var r = o.apply(this, arguments);
+        try { mount(); var tx = globalData.recentHistory[idx]; $('edit-tx-date').value = tx ? txDate(tx) : ''; } catch (e) {}
+        return r;
+      };
+      for (var k in o) wo[k] = o[k]; wo.__kped = true; window.openEditModal = wo;
+    }
+    if (typeof s === 'function' && !s.__kped) {
+      var ws = async function () {
+        var idx = parseInt(($('edit-tx-index') || {}).value, 10), tx = globalData.recentHistory[idx];
+        var nd = ($('edit-tx-date') || {}).value || '', od = tx ? txDate(tx) : '';
+        var feeTx = null;
+        try { if (tx && typeof findLinkedFeeIdx === 'function') { var fi = findLinkedFeeIdx(tx, idx); feeTx = fi >= 0 ? globalData.recentHistory[fi] : null; } } catch (e) {}
+        var oldU = tx ? tx.updatedAt : null, done = false;
+        function apply() {
+          if (done || !tx || !nd || nd === od || tx.updatedAt === oldU || globalData.recentHistory.indexOf(tx) < 0) return;
+          done = true;
+          [tx, feeTx].forEach(function (t) {
+            if (!t || globalData.recentHistory.indexOf(t) < 0) return;
+            t.rawDate = nd; t.dateTime = fmtDT(nd, t.dateTime); t.updatedAt = Date.now();
+          });
+          try { saveStorageData(); } catch (e) {}
+          try { renderHistoryTable(); } catch (e) {}
+          try { renderDashboard(); } catch (e) {}
+        }
+        // perubahan lain disimpan dulu oleh fungsi bawaan (tanda: updatedAt berubah), lalu tanggal ikut diterapkan
+        var n = 0, iv = setInterval(function () { n++; try { apply(); } catch (e) {} if (done || n > 600) clearInterval(iv); }, 100);
+        var r;
+        try { r = await s.apply(this, arguments); } finally { try { apply(); } catch (e) {} }
+        return r;
+      };
+      for (var k2 in s) ws[k2] = s[k2]; ws.__kped = true; window.saveEditedTransaction = ws;
+    }
+  }
+
+  function start() { try { mount(); wrap(); } catch (e) { console.warn('kpeditdate', e); } }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 600); });
+  else setTimeout(start, 600);
+  window.addEventListener('load', function () { setTimeout(start, 900); });
 })();
 </script>
   <script>
