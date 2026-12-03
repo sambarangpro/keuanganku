@@ -2114,14 +2114,16 @@
         var p = $('calc-sub-hpp'), f = {};
         p.querySelectorAll('input[id],select[id]').forEach(function (el) { if (el.id.indexOf('kpdr') !== 0) f[el.id] = el.value; });
         var v = $('hpp-form-vendor'), D = window.kpDtf;
-        if (D && D.active()) return { mode: 'dtf', f: f, rows: D.getRows() };
-        return { mode: v && !v.classList.contains('hidden') ? 'vendor' : 'mandiri', f: f };
+        var it = window.kpItems ? window.kpItems.get() : undefined;
+        if (D && D.active()) return { mode: 'dtf', f: f, rows: D.getRows(), items: it };
+        return { mode: v && !v.classList.contains('hidden') ? 'vendor' : 'mandiri', f: f, items: it };
       },
       apply: function (d) {
         d = d || {};
         var f = d.f || {};
         Object.keys(f).forEach(function (id) { var el = $(id); if (el && el.closest('#calc-sub-hpp')) el.value = f[id]; });
         try { if (window.kpDtf) window.kpDtf.setRows(d.rows || []); } catch (e) {}
+        try { if (window.kpItems) window.kpItems.set(d.items || {}); } catch (e) {}
         try { setHPPMode(d.mode === 'mandiri' ? 'mandiri' : d.mode === 'dtf' ? 'dtf' : 'vendor'); } catch (e) {}
         try { toggleHPPCalcMode(); } catch (e) {}
         var r = $('calc-hpp-result'); if (r) r.classList.add('hidden');
@@ -2141,6 +2143,8 @@
       },
       isEmpty: function (d) {
         var f = (d && d.f) || {};
+        var its = (d && d.items) || {};
+        if (['vendor', 'mandiri'].some(function (m) { return its[m] && its[m].on && (its[m].rows || []).some(function (r) { return r.p || r.q; }); })) return false;
         if ((d && d.rows || []).some(function (r) { return r.w || r.h || r.n; }) || String(f['kpdtf-name'] || f['kpdtf-price'] || '').trim()) return false;
         return !['hpp-v-name', 'hpp-v-harga', 'hpp-v-ongkir', 'hpp-v-pack', 'hpp-m-name', 'hpp-m-kaos', 'hpp-m-dtf', 'hpp-m-op', 'hpp-m-pack', 'hpp-target-harga'].some(function (k) { return String(f[k] || '').trim(); });
       }
@@ -3639,6 +3643,225 @@
   window.kpDtf = { active: function () { return active; }, getRows: getRows, setRows: setRows, calc: calc };
 
   function start() { try { mount(); wrap(); } catch (e) { console.warn('kpdtf', e); } }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 500); });
+  else setTimeout(start, 500);
+  window.addEventListener('load', function () { setTimeout(start, 800); });
+})();
+</script>
+  <script>
+/* Kalkulator HPP: harga beda per ukuran/item (mis. kaos S, M, L, XL harganya berbeda) */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function rpNum(v) { return parseFloat(String(v || '').replace(/\./g, '').replace(',', '.')) || 0; }
+  function fmtN(n) { return Math.round(n).toLocaleString('id-ID'); }
+  function rp(n) { n = Math.round(n); try { if (typeof formatRpKebalSensor === 'function') return formatRpKebalSensor(n); } catch (e) {} return 'Rp ' + fmtN(n); }
+  function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmtInput(el) { try { if (typeof formatInputNominal === 'function') formatInputNominal(el); } catch (e) {} }
+
+  var SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
+  // per mode: field harga utama, select tipenya, field qty, label
+  var M = {
+    vendor: { price: 'hpp-v-harga', tipe: 'hpp-v-harga-tipe', qty: 'hpp-v-qty', label: 'Harga modal' },
+    mandiri: { price: 'hpp-m-kaos', tipe: 'hpp-m-kaos-tipe', qty: 'hpp-m-qty', label: 'Harga kaos' }
+  };
+  var state = { vendor: false, mandiri: false };
+
+  function css() {
+    if ($('kpit-css')) return;
+    var s = document.createElement('style'); s.id = 'kpit-css';
+    s.textContent = [
+      '.kpit-tog{margin-top:6px;border:0;background:transparent;color:#059669;font-weight:800;font-size:11px;padding:2px 0;cursor:pointer;display:inline-flex;align-items:center;gap:4px}',
+      '.kpit-tog .material-symbols-outlined{font-size:16px}',
+      '.kpit-box{display:none;margin-top:6px;padding:10px;border:1px solid #a7f3d0;border-radius:14px;background:rgba(236,253,245,.55)}',
+      'html.dark .kpit-box{background:rgba(5,150,105,.08);border-color:rgba(52,211,153,.3)}',
+      '.kpit-on .kpit-box{display:block}.kpit-on .kpit-single{display:none!important}',
+      '.kpit-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}',
+      '.kpit-chip{border:1px solid #a7f3d0;background:#fff;color:#047857;font-weight:800;font-size:10.5px;padding:3px 9px;border-radius:999px;cursor:pointer}',
+      'html.dark .kpit-chip{background:transparent;color:#6ee7b7;border-color:rgba(52,211,153,.35)}',
+      '.kpit-head,.kpit-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,.75fr) 28px;gap:6px;align-items:center}',
+      '.kpit-head{font-size:9.5px;font-weight:800;color:#64748b;text-transform:uppercase;padding:0 2px}',
+      '.kpit-row{margin-top:6px}',
+      '.kpit-row input{width:100%;min-width:0;padding:8px 7px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-weight:700;font-size:12px;outline:none;color:inherit}',
+      'html.dark .kpit-row input{background:transparent;border-color:#475569}',
+      '.kpit-row input:focus{border-color:#059669}',
+      '.kpit-del{width:28px;height:32px;border:0;background:transparent;color:#94a3b8;font-size:18px;cursor:pointer;border-radius:8px}',
+      '.kpit-del:hover{color:#dc2626}',
+      '.kpit-add{margin-top:8px;width:100%;padding:7px;border:1.5px dashed #a7f3d0;border-radius:11px;background:transparent;color:#059669;font-weight:800;font-size:11px;cursor:pointer}',
+      '.kpit-sum{margin-top:8px;font-size:11px;font-weight:800;color:#065f46;display:flex;justify-content:space-between}',
+      'html.dark .kpit-sum{color:#6ee7b7}',
+      '.kpit-tbl{width:100%;border-collapse:collapse;margin-top:8px;font-size:11px}',
+      '.kpit-tbl th{text-align:right;font-size:9px;color:#64748b;text-transform:uppercase;padding:4px 3px;border-bottom:1px solid #a7f3d0}',
+      '.kpit-tbl th:first-child,.kpit-tbl td:first-child{text-align:left}',
+      '.kpit-tbl td{text-align:right;padding:6px 3px;border-bottom:1px solid rgba(148,163,184,.18);font-weight:700}',
+      '.kpit-tbl td.hl{color:#047857;font-weight:900}'
+    ].join('');
+    document.head.appendChild(s);
+  }
+
+  function rowHtml(r) {
+    r = r || {};
+    return '<div class="kpit-row"><input type="text" data-k="n" placeholder="Ukuran" value="' + esc(r.n) + '">' +
+      '<input type="text" inputmode="numeric" data-k="p" placeholder="Harga/pcs" value="' + esc(r.p) + '">' +
+      '<input type="number" inputmode="numeric" min="1" data-k="q" placeholder="Qty" value="' + esc(r.q) + '">' +
+      '<button type="button" class="kpit-del" aria-label="Hapus">×</button></div>';
+  }
+
+  function wrapOf(mode) { var p = $(M[mode].price); return p ? p.closest('div').parentNode : null; }
+
+  function mountMode(mode) {
+    var cfg = M[mode], wrap = wrapOf(mode), qty = $(cfg.qty);
+    if (!wrap || !qty || wrap.querySelector('.kpit-box')) return;
+    wrap.classList.add('kpit-host');
+    $(cfg.price).closest('div').classList.add('kpit-single');
+    qty.parentNode.classList.add('kpit-single');
+    var t = document.createElement('button');
+    t.type = 'button'; t.className = 'kpit-tog';
+    wrap.appendChild(t);
+    var box = document.createElement('div'); box.className = 'kpit-box';
+    box.innerHTML = '<div class="kpit-chips">' + SIZES.map(function (s) { return '<button type="button" class="kpit-chip" data-s="' + s + '">+ ' + s + '</button>'; }).join('') + '</div>' +
+      '<div class="kpit-head"><span>Ukuran/Item</span><span>' + cfg.label + '/pcs</span><span>Qty</span><span></span></div>' +
+      '<div class="kpit-rows">' + rowHtml() + '</div>' +
+      '<button type="button" class="kpit-add">+ Tambah ukuran / item</button>' +
+      '<div class="kpit-sum"><span class="kpit-sq">0 pcs</span><span class="kpit-st">Rp 0</span></div>';
+    wrap.appendChild(box);
+    paintTog(mode);
+
+    t.onclick = function () { setOn(mode, !state[mode]); };
+    box.addEventListener('click', function (e) {
+      var el = e.target, rows = box.querySelector('.kpit-rows');
+      if (el.classList.contains('kpit-del')) {
+        if (rows.children.length > 1) el.parentNode.remove(); else el.parentNode.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+        sync(mode);
+      } else if (el.classList.contains('kpit-add')) {
+        rows.insertAdjacentHTML('beforeend', rowHtml()); rows.lastElementChild.querySelector('input').focus();
+      } else if (el.dataset && el.dataset.s) {
+        var last = rows.lastElementChild, ins = last.querySelectorAll('input');
+        if (ins[0].value || ins[1].value) { rows.insertAdjacentHTML('beforeend', rowHtml()); last = rows.lastElementChild; ins = last.querySelectorAll('input'); }
+        ins[0].value = el.dataset.s; ins[1].focus();
+      }
+    });
+    box.addEventListener('input', function (e) {
+      if (e.target.dataset && e.target.dataset.k === 'p') fmtInput(e.target);
+      sync(mode);
+    });
+  }
+
+  function paintTog(mode) {
+    var w = wrapOf(mode); if (!w) return;
+    var t = w.querySelector('.kpit-tog'); if (!t) return;
+    w.classList.toggle('kpit-on', !!state[mode]);
+    var fm = w.closest('[id^="hpp-form-"]'); if (fm) fm.classList.toggle('kpit-on', !!state[mode]);
+    t.innerHTML = state[mode]
+      ? '<span class="material-symbols-outlined">close</span> Pakai satu harga saja'
+      : '<span class="material-symbols-outlined">add_circle</span> Harga beda per ukuran / item';
+  }
+
+  function setOn(mode, on) {
+    state[mode] = !!on; paintTog(mode); sync(mode);
+    var r = $('calc-hpp-result'); if (r) r.classList.add('hidden');
+    if (on) { var f = wrapOf(mode).querySelector('.kpit-row input[data-k="p"]'); if (f && !f.value) { var n = wrapOf(mode).querySelector('.kpit-row input'); if (n) n.focus(); } }
+  }
+
+  function rowsOf(mode) {
+    var w = wrapOf(mode); if (!w) return [];
+    return Array.prototype.map.call(w.querySelectorAll('.kpit-row'), function (r) {
+      var o = {}; r.querySelectorAll('input').forEach(function (i) { o[i.dataset.k] = i.value; }); return o;
+    });
+  }
+  function items(mode) {
+    return rowsOf(mode).map(function (r, i) {
+      return { n: (r.n || '').trim() || ('Item ' + (i + 1)), p: rpNum(r.p), q: parseInt(r.q, 10) || 0 };
+    }).filter(function (x) { return x.q > 0; });
+  }
+  function sync(mode) {
+    var w = wrapOf(mode); if (!w) return;
+    var it = items(mode), q = 0, tot = 0;
+    it.forEach(function (x) { q += x.q; tot += x.p * x.q; });
+    var sq = w.querySelector('.kpit-sq'), st = w.querySelector('.kpit-st');
+    if (sq) sq.textContent = 'Total ' + fmtN(q) + ' pcs';
+    if (st) st.textContent = rp(tot);
+    if (state[mode] && q > 0) { var qi = $(M[mode].qty); if (qi) qi.value = q; }
+  }
+
+  function curMode() {
+    if (window.kpDtf && window.kpDtf.active()) return 'dtf';
+    var v = $('hpp-form-vendor'); return v && !v.classList.contains('hidden') ? 'vendor' : 'mandiri';
+  }
+
+  function costPerPcs(id, tipeId, q) {
+    var el = $(id), t = $(tipeId); if (!el) return 0;
+    var v = rpNum(el.value); return t && t.value === 'total' ? v / q : v;
+  }
+
+  function calcItems(mode) {
+    var it = items(mode), resBox = $('calc-hpp-result');
+    var q = it.reduce(function (a, x) { return a + x.q; }, 0);
+    if (!q) { try { kpAlert('Isi minimal satu ukuran/item dengan harga dan qty.'); } catch (e) { alert('Isi minimal satu ukuran/item dengan harga dan qty.'); } return; }
+    var other = 0, name;
+    if (mode === 'vendor') {
+      name = ($('hpp-v-name').value || '').trim() || 'Order Konveksi / Maklon';
+      other = costPerPcs('hpp-v-ongkir', 'hpp-v-ongkir-tipe', q) + costPerPcs('hpp-v-pack', 'hpp-v-pack-tipe', q);
+    } else {
+      name = ($('hpp-m-name').value || '').trim() || 'Kaos Custom Sablon';
+      other = costPerPcs('hpp-m-dtf', 'hpp-m-dtf-tipe', q) + costPerPcs('hpp-m-op', 'hpp-m-op-tipe', q) + costPerPcs('hpp-m-pack', 'hpp-m-pack-tipe', q);
+    }
+    var calcMode = ($('hpp-calc-mode') || {}).value || 'cari_harga';
+    var totalHpp = 0, totalJual = 0, rows = '';
+    var cariHarga = calcMode === 'cari_harga';
+    var pct = parseFloat(($('hpp-margin-pct') || {}).value) || 0;
+    var patokan = rpNum(($('hpp-target-harga') || {}).value);
+    if (totalHppCheck(it, other) <= 0) { try { kpAlert('Mohon isi komponen biaya modal (HPP) terlebih dahulu!'); } catch (e) {} return; }
+    it.forEach(function (x) {
+      var hpp = x.p + other, jual = cariHarga ? Math.ceil(hpp * (1 + pct / 100)) : patokan;
+      totalHpp += hpp * x.q; totalJual += jual * x.q;
+      var last = cariHarga ? rp(jual) : (jual - hpp < 0 ? '<span style="color:#dc2626">RUGI</span>' : '+' + ((jual - hpp) / hpp * 100).toFixed(1).replace('.', ',') + '%');
+      rows += '<tr><td>' + esc(x.n) + '</td><td>' + fmtN(x.q) + '</td><td>' + rp(hpp) + '</td><td class="hl">' + last + '</td></tr>';
+    });
+    var profit = totalJual - totalHpp;
+    var h = '<p class="text-[13px] text-emerald-800 font-bold border-b border-emerald-200 pb-1.5 uppercase">' + esc(name) + ' (' + fmtN(q) + ' Pcs)</p>' +
+      '<table class="kpit-tbl"><tr><th>Ukuran</th><th>Qty</th><th>HPP/pcs</th><th>' + (cariHarga ? 'Harga jual/pcs' : 'Margin') + '</th></tr>' + rows + '</table>' +
+      (other > 0 ? '<p class="text-[10px] text-gray-500 mt-1">Biaya lain ' + rp(other) + '/pcs sudah termasuk di HPP tiap ukuran.</p>' : '') +
+      '<div class="grid grid-cols-2 gap-2 mt-2 border-b border-emerald-200 pb-2"><div><p class="text-[9px] text-gray-500 uppercase font-bold">Total Modal Orderan</p><p class="text-sm font-mono-data font-bold text-gray-700">' + rp(totalHpp) + '</p></div>' +
+      '<div><p class="text-[9px] text-gray-500 uppercase font-bold">' + (cariHarga ? 'Target Profit (+' + pct + '%)' : 'Harga Patokan / Pcs') + '</p><p class="text-sm font-mono-data font-bold text-gray-700">' + (cariHarga ? '+ ' + rp(profit) : rp(patokan)) + '</p></div></div>' +
+      '<div class="mt-3 bg-white p-3 rounded-lg border border-emerald-100 shadow-sm text-center"><p class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">' + (cariHarga ? 'Total Omzet Estimasi' : 'Total Untung Bersih') + '</p>' +
+      '<p class="text-2xl font-mono-data font-extrabold ' + (!cariHarga && profit < 0 ? 'text-red-500' : 'text-emerald-600') + ' mt-0.5">' + rp(cariHarga ? totalJual : profit) + '</p>' +
+      '<p class="text-[10px] text-gray-500 mt-1 font-bold">' + (cariHarga ? 'Modal ' + rp(totalHpp) + ' + untung ' + rp(profit) : 'Total Omzet Estimasi = ' + rp(totalJual)) + '</p></div>';
+    resBox.innerHTML = h; resBox.classList.remove('hidden');
+  }
+  function totalHppCheck(it, other) { return it.reduce(function (a, x) { return a + (x.p + other) * x.q; }, 0); }
+
+  function wrapCalc() {
+    var f = window.calculateHPPDynamic;
+    if (typeof f !== 'function' || f.__kpit) return;
+    var w = function () {
+      var m = curMode();
+      if ((m === 'vendor' || m === 'mandiri') && state[m]) return calcItems(m);
+      return f.apply(this, arguments);
+    };
+    for (var k in f) w[k] = f[k];
+    w.__kpit = true; window.calculateHPPDynamic = w;
+    // tombol memakai onclick="calculateHPPDynamic()" sehingga otomatis memakai versi baru
+  }
+
+  /* untuk draf (kpdraft) */
+  function get() {
+    return { vendor: { on: state.vendor, rows: rowsOf('vendor') }, mandiri: { on: state.mandiri, rows: rowsOf('mandiri') } };
+  }
+  function set(d) {
+    mount();
+    ['vendor', 'mandiri'].forEach(function (mode) {
+      var x = (d && d[mode]) || {}, w = wrapOf(mode); if (!w) return;
+      var rows = w.querySelector('.kpit-rows'); if (!rows) return;
+      rows.innerHTML = (x.rows && x.rows.length ? x.rows : [{}]).map(rowHtml).join('');
+      state[mode] = !!x.on; paintTog(mode); sync(mode);
+    });
+  }
+
+  function mount() { css(); mountMode('vendor'); mountMode('mandiri'); }
+  window.kpItems = { get: get, set: set };
+
+  function start() { try { mount(); wrapCalc(); } catch (e) { console.warn('kpitems', e); } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 500); });
   else setTimeout(start, 500);
   window.addEventListener('load', function () { setTimeout(start, 800); });
