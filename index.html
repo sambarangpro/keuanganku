@@ -2323,7 +2323,7 @@
     var res = await kpForm({
       title: 'Simpan draf', icon: 'save', ok: 'Simpan', sub: C.title,
       fields: [
-        { key: 'name', label: 'Nama draf', required: true, placeholder: k === 'hpp' ? 'Contoh: Kaos DTF A3 - harga reseller' : 'Contoh: Rencana usaha sablon 2027', value: suggestName(k, data) },
+        { key: 'name', label: 'Nama draf', required: true, placeholder: k === 'hpp' ? 'Contoh: Produk A - harga reseller' : 'Contoh: Rencana usaha 2027', value: suggestName(k, data) },
         { key: 'note', label: 'Catatan', placeholder: 'Contoh: harga bahan per Nov 2026' },
         { key: 'tpl', label: 'Jenis', type: 'select', value: 'draf', options: [['draf', 'Draf / perencanaan'], ['tpl', '★ Template harga (patokan yang sering dipakai)']] }
       ]
@@ -3649,7 +3649,7 @@
 })();
 </script>
   <script>
-/* Kalkulator HPP: harga beda per ukuran/item (mis. kaos S, M, L, XL harganya berbeda) */
+/* Kalkulator HPP: harga beda per item/varian (mis. ukuran S-XL, rasa, warna) */
 (function () {
   'use strict';
   function $(id) { return document.getElementById(id); }
@@ -3662,8 +3662,8 @@
   var SIZES = ['S', 'M', 'L', 'XL', 'XXL', '3XL'];
   // per mode: field harga utama, select tipenya, field qty, label
   var M = {
-    vendor: { price: 'hpp-v-harga', tipe: 'hpp-v-harga-tipe', qty: 'hpp-v-qty', label: 'Harga modal' },
-    mandiri: { price: 'hpp-m-kaos', tipe: 'hpp-m-kaos-tipe', qty: 'hpp-m-qty', label: 'Harga kaos' }
+    vendor: { price: 'hpp-v-harga', tipe: 'hpp-v-harga-tipe', qty: 'hpp-v-qty', label: 'Harga' },
+    mandiri: { price: 'hpp-m-kaos', tipe: 'hpp-m-kaos-tipe', qty: 'hpp-m-qty', label: 'Harga' }
   };
   var state = { vendor: false, mandiri: false };
 
@@ -3701,7 +3701,7 @@
 
   function rowHtml(r) {
     r = r || {};
-    return '<div class="kpit-row"><input type="text" data-k="n" placeholder="Ukuran" value="' + esc(r.n) + '">' +
+    return '<div class="kpit-row"><input type="text" data-k="n" placeholder="Nama item" value="' + esc(r.n) + '">' +
       '<input type="text" inputmode="numeric" data-k="p" placeholder="Harga/pcs" value="' + esc(r.p) + '">' +
       '<input type="number" inputmode="numeric" min="1" data-k="q" placeholder="Qty" value="' + esc(r.q) + '">' +
       '<button type="button" class="kpit-del" aria-label="Hapus">×</button></div>';
@@ -3719,10 +3719,10 @@
     t.type = 'button'; t.className = 'kpit-tog';
     wrap.appendChild(t);
     var box = document.createElement('div'); box.className = 'kpit-box';
-    box.innerHTML = '<div class="kpit-chips">' + SIZES.map(function (s) { return '<button type="button" class="kpit-chip" data-s="' + s + '">+ ' + s + '</button>'; }).join('') + '</div>' +
-      '<div class="kpit-head"><span>Ukuran/Item</span><span>' + cfg.label + '/pcs</span><span>Qty</span><span></span></div>' +
+    box.innerHTML = '<div class="kpit-chips"><span style="font-size:10px;font-weight:700;color:#64748b;align-self:center">Isi cepat ukuran:</span>' + SIZES.map(function (s) { return '<button type="button" class="kpit-chip" data-s="' + s + '">+ ' + s + '</button>'; }).join('') + '</div>' +
+      '<div class="kpit-head"><span>Item / Varian</span><span>' + cfg.label + '/pcs</span><span>Qty</span><span></span></div>' +
       '<div class="kpit-rows">' + rowHtml() + '</div>' +
-      '<button type="button" class="kpit-add">+ Tambah ukuran / item</button>' +
+      '<button type="button" class="kpit-add">+ Tambah item / varian</button>' +
       '<div class="kpit-sum"><span class="kpit-sq">0 pcs</span><span class="kpit-st">Rp 0</span></div>';
     wrap.appendChild(box);
     paintTog(mode);
@@ -3754,7 +3754,7 @@
     var fm = w.closest('[id^="hpp-form-"]'); if (fm) fm.classList.toggle('kpit-on', !!state[mode]);
     t.innerHTML = state[mode]
       ? '<span class="material-symbols-outlined">close</span> Pakai satu harga saja'
-      : '<span class="material-symbols-outlined">add_circle</span> Harga beda per ukuran / item';
+      : '<span class="material-symbols-outlined">add_circle</span> Harga beda per item / varian';
   }
 
   function setOn(mode, on) {
@@ -3797,13 +3797,13 @@
   function calcItems(mode) {
     var it = items(mode), resBox = $('calc-hpp-result');
     var q = it.reduce(function (a, x) { return a + x.q; }, 0);
-    if (!q) { try { kpAlert('Isi minimal satu ukuran/item dengan harga dan qty.'); } catch (e) { alert('Isi minimal satu ukuran/item dengan harga dan qty.'); } return; }
+    if (!q) { try { kpAlert('Isi minimal satu item dengan harga dan qty.'); } catch (e) { alert('Isi minimal satu item dengan harga dan qty.'); } return; }
     var other = 0, name;
     if (mode === 'vendor') {
-      name = ($('hpp-v-name').value || '').trim() || 'Order Konveksi / Maklon';
+      name = ($('hpp-v-name').value || '').trim() || 'Order dari Vendor';
       other = costPerPcs('hpp-v-ongkir', 'hpp-v-ongkir-tipe', q) + costPerPcs('hpp-v-pack', 'hpp-v-pack-tipe', q);
     } else {
-      name = ($('hpp-m-name').value || '').trim() || 'Kaos Custom Sablon';
+      name = ($('hpp-m-name').value || '').trim() || 'Produk Produksi Sendiri';
       other = costPerPcs('hpp-m-dtf', 'hpp-m-dtf-tipe', q) + costPerPcs('hpp-m-op', 'hpp-m-op-tipe', q) + costPerPcs('hpp-m-pack', 'hpp-m-pack-tipe', q);
     }
     var calcMode = ($('hpp-calc-mode') || {}).value || 'cari_harga';
@@ -3820,8 +3820,8 @@
     });
     var profit = totalJual - totalHpp;
     var h = '<p class="text-[13px] text-emerald-800 font-bold border-b border-emerald-200 pb-1.5 uppercase">' + esc(name) + ' (' + fmtN(q) + ' Pcs)</p>' +
-      '<table class="kpit-tbl"><tr><th>Ukuran</th><th>Qty</th><th>HPP/pcs</th><th>' + (cariHarga ? 'Harga jual/pcs' : 'Margin') + '</th></tr>' + rows + '</table>' +
-      (other > 0 ? '<p class="text-[10px] text-gray-500 mt-1">Biaya lain ' + rp(other) + '/pcs sudah termasuk di HPP tiap ukuran.</p>' : '') +
+      '<table class="kpit-tbl"><tr><th>Item</th><th>Qty</th><th>HPP/pcs</th><th>' + (cariHarga ? 'Harga jual/pcs' : 'Margin') + '</th></tr>' + rows + '</table>' +
+      (other > 0 ? '<p class="text-[10px] text-gray-500 mt-1">Biaya lain ' + rp(other) + '/pcs sudah termasuk di HPP tiap item.</p>' : '') +
       '<div class="grid grid-cols-2 gap-2 mt-2 border-b border-emerald-200 pb-2"><div><p class="text-[9px] text-gray-500 uppercase font-bold">Total Modal Orderan</p><p class="text-sm font-mono-data font-bold text-gray-700">' + rp(totalHpp) + '</p></div>' +
       '<div><p class="text-[9px] text-gray-500 uppercase font-bold">' + (cariHarga ? 'Target Profit (+' + pct + '%)' : 'Harga Patokan / Pcs') + '</p><p class="text-sm font-mono-data font-bold text-gray-700">' + (cariHarga ? '+ ' + rp(profit) : rp(patokan)) + '</p></div></div>' +
       '<div class="mt-3 bg-white p-3 rounded-lg border border-emerald-100 shadow-sm text-center"><p class="text-[10px] text-gray-500 font-bold uppercase tracking-wider">' + (cariHarga ? 'Total Omzet Estimasi' : 'Total Untung Bersih') + '</p>' +
@@ -8832,8 +8832,8 @@
           <button onclick="openCalcSub('calc-sub-hpp')" class="p-5 bg-white dark:bg-slate-800 border border-outline-variant rounded-2xl shadow-sm hover:border-primary transition-all text-left flex items-start gap-4 group">
             <div class="p-3 bg-emerald-100 dark:bg-emerald-950 text-emerald-600 rounded-xl group-hover:scale-110 transition-transform"><span class="material-symbols-outlined text-2xl">inventory_2</span></div>
             <div>
-              <h3 class="font-bold text-sm text-on-surface group-hover:text-primary">Kalkulator HPP Cetak/Sablon</h3>
-              <p class="text-[11px] text-gray-500 mt-1">Hitung modal konveksi maklon atau produksi sablon DTF beserta margin idealnya.</p>
+              <h3 class="font-bold text-sm text-on-surface group-hover:text-primary">Kalkulator HPP Produk</h3>
+              <p class="text-[11px] text-gray-500 mt-1">Hitung modal per produk (beli dari vendor atau produksi sendiri) beserta harga jual idealnya.</p>
             </div>
           </button>
 
@@ -9020,7 +9020,7 @@
 
         <!-- SUB: KALKULATOR HPP -->
         <div id="calc-sub-hpp" class="calc-sub-item hidden bg-white dark:bg-slate-800 border border-outline-variant rounded-2xl p-6 space-y-4 shadow-sm">
-          <h3 class="font-bold text-base text-emerald-600 flex items-center gap-2"><span class="material-symbols-outlined">inventory_2</span> Kalkulator HPP Cetak / Sablon</h3>
+          <h3 class="font-bold text-base text-emerald-600 flex items-center gap-2"><span class="material-symbols-outlined">inventory_2</span> Kalkulator HPP Produk</h3>
           <div class="space-y-4 text-xs">
             <div class="flex gap-2 p-1 bg-surface-container rounded-lg">
               <button id="btn-hpp-vendor" onclick="setHPPMode('vendor')" class="flex-1 py-1.5 bg-white text-emerald-600 font-bold rounded shadow text-[10px] uppercase">Order Vendor</button>
@@ -9028,7 +9028,7 @@
             </div>
 
             <div id="hpp-form-vendor" class="space-y-3">
-              <div><label class="font-bold text-gray-500">Nama Order / Proyek</label><input type="text" id="hpp-v-name" placeholder="Contoh: PDH Mahasiswa" class="w-full p-2 border rounded-xl bg-surface mt-1 outline-none"></div>
+              <div><label class="font-bold text-gray-500">Nama Order / Proyek</label><input type="text" id="hpp-v-name" placeholder="Contoh: Seragam kantor, kue pesanan" class="w-full p-2 border rounded-xl bg-surface mt-1 outline-none"></div>
               <div><label class="font-bold text-gray-500">Jumlah Order (Qty)</label><input type="number" id="hpp-v-qty" value="1" min="1" class="w-full p-2 border rounded-xl font-mono-data bg-surface font-bold mt-1"></div>
               
               <div>
@@ -9057,11 +9057,11 @@
             </div>
 
             <div id="hpp-form-mandiri" class="space-y-3 hidden">
-              <div><label class="font-bold text-gray-500">Nama Order / Artikel</label><input type="text" id="hpp-m-name" placeholder="Contoh: Kaos Custom ZY CLOTHES" class="w-full p-2 border rounded-xl bg-surface mt-1 outline-none"></div>
+              <div><label class="font-bold text-gray-500">Nama Produk / Order</label><input type="text" id="hpp-m-name" placeholder="Contoh: Kaos custom, kue, kerajinan" class="w-full p-2 border rounded-xl bg-surface mt-1 outline-none"></div>
               <div><label class="font-bold text-gray-500">Jumlah Order (Qty)</label><input type="number" id="hpp-m-qty" value="1" min="1" class="w-full p-2 border rounded-xl font-mono-data bg-surface font-bold mt-1"></div>
               
               <div>
-                <label class="font-bold text-gray-500">Harga Blanko Kaos Polos</label>
+                <label class="font-bold text-gray-500">Harga Bahan Baku / Barang Dasar</label>
                 <div class="flex gap-2 mt-1">
                   <input type="text" id="hpp-m-kaos" placeholder="0" oninput="formatInputNominal(this)" class="flex-1 p-2 border rounded-xl font-mono-data bg-surface font-bold outline-none">
                   <select id="hpp-m-kaos-tipe" class="w-1/3 p-2 border rounded-xl text-xs bg-surface font-bold outline-none cursor-pointer"><option value="pcs">Per Pcs</option><option value="total">Total Order</option></select>
@@ -9069,7 +9069,7 @@
               </div>
 
               <div>
-                <label class="font-bold text-gray-500">Biaya Cetak / Beli Sablon DTF</label>
+                <label class="font-bold text-gray-500">Biaya Produksi / Cetak / Jasa</label>
                 <div class="flex gap-2 mt-1">
                   <input type="text" id="hpp-m-dtf" placeholder="0" oninput="formatInputNominal(this)" class="flex-1 p-2 border rounded-xl font-mono-data bg-surface font-bold outline-none">
                   <select id="hpp-m-dtf-tipe" class="w-1/3 p-2 border rounded-xl text-xs bg-surface font-bold outline-none cursor-pointer"><option value="pcs">Per Pcs</option><option value="total">Total Order</option></select>
@@ -9077,7 +9077,7 @@
               </div>
 
               <div>
-                <label class="font-bold text-gray-500">Beban Listrik Press & Tenaga</label>
+                <label class="font-bold text-gray-500">Listrik & Tenaga Kerja</label>
                 <div class="flex gap-2 mt-1">
                   <input type="text" id="hpp-m-op" placeholder="0" oninput="formatInputNominal(this)" class="flex-1 p-2 border rounded-xl font-mono-data bg-surface font-bold outline-none">
                   <select id="hpp-m-op-tipe" class="w-1/3 p-2 border rounded-xl text-xs bg-surface font-bold outline-none cursor-pointer"><option value="total">Total Order</option><option value="pcs">Per Pcs</option></select>
@@ -9085,7 +9085,7 @@
               </div>
 
               <div>
-                <label class="font-bold text-gray-500">Plastik & Tag / Packaging</label>
+                <label class="font-bold text-gray-500">Packaging / Kemasan</label>
                 <div class="flex gap-2 mt-1">
                   <input type="text" id="hpp-m-pack" placeholder="0" oninput="formatInputNominal(this)" class="flex-1 p-2 border rounded-xl font-mono-data bg-surface font-bold outline-none">
                   <select id="hpp-m-pack-tipe" class="w-1/3 p-2 border rounded-xl text-xs bg-surface font-bold outline-none cursor-pointer"><option value="pcs">Per Pcs</option><option value="total">Total Order</option></select>
@@ -15657,12 +15657,12 @@ function formatReadableSheets(ss, parsed) {
       let hppPerPcs = 0; let totalHPPOrder = 0; let name = ""; let qty = 1; let calcMode = document.getElementById('hpp-calc-mode').value;
       const getCostPerPcs = (inputId, typeId, quantity) => { let val = parseFloat(document.getElementById(inputId).value.replace(/\./g, '')) || 0; let type = document.getElementById(typeId).value; return type === 'total' ? (val / quantity) : val; };
       if (currentHPPMode === 'vendor') {
-        name = document.getElementById('hpp-v-name').value || "Order Konveksi / Maklon";
+        name = document.getElementById('hpp-v-name').value || "Order dari Vendor";
         qty = parseInt(document.getElementById('hpp-v-qty').value) || 1; if(qty < 1) qty = 1;
         let hargaVendor = getCostPerPcs('hpp-v-harga', 'hpp-v-harga-tipe', qty); let transport = getCostPerPcs('hpp-v-ongkir', 'hpp-v-ongkir-tipe', qty); let pack = getCostPerPcs('hpp-v-pack', 'hpp-v-pack-tipe', qty);
         hppPerPcs = hargaVendor + transport + pack; totalHPPOrder = hppPerPcs * qty;
       } else {
-        name = document.getElementById('hpp-m-name').value || "Kaos Custom Sablon";
+        name = document.getElementById('hpp-m-name').value || "Produk Produksi Sendiri";
         qty = parseInt(document.getElementById('hpp-m-qty').value) || 1; if(qty < 1) qty = 1;
         let kaos = getCostPerPcs('hpp-m-kaos', 'hpp-m-kaos-tipe', qty); let dtf = getCostPerPcs('hpp-m-dtf', 'hpp-m-dtf-tipe', qty); let op = getCostPerPcs('hpp-m-op', 'hpp-m-op-tipe', qty); let pack = getCostPerPcs('hpp-m-pack', 'hpp-m-pack-tipe', qty);
         hppPerPcs = kaos + dtf + op + pack; totalHPPOrder = hppPerPcs * qty;
