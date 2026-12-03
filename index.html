@@ -3973,6 +3973,178 @@
 })();
 </script>
   <script>
+/* Foto nota/struk → isi form transaksi otomatis (dibaca AI Gemini lewat server). Uji coba: khusus pemilik. */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function lic() { try { return typeof getSavedLicense === 'function' ? getSavedLicense() : null; } catch (e) { return null; } }
+  function isOwner() { var l = lic(); return !!(l && l.isOwner === true); }
+  function apiUrl() { try { if (typeof DEFAULT_MASTER_LICENSE_URL !== 'undefined' && DEFAULT_MASTER_LICENSE_URL) return DEFAULT_MASTER_LICENSE_URL; } catch (e) {} try { return getMasterLicenseServerUrl(); } catch (e) { return ''; } }
+  function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function rp(n) { return 'Rp ' + Math.round(n).toLocaleString('id-ID'); }
+
+  function css() {
+    if ($('kpst-css')) return;
+    var s = document.createElement('style'); s.id = 'kpst-css';
+    s.textContent = [
+      '#kpst-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1.5px dashed #93c5fd;border-radius:14px;background:rgba(239,246,255,.7);cursor:pointer;-webkit-tap-highlight-color:transparent}',
+      'html.dark #kpst-bar{background:rgba(30,58,138,.18);border-color:rgba(96,165,250,.45)}',
+      '#kpst-bar .ic{width:38px;height:38px;border-radius:11px;background:#2563eb;color:#fff;display:grid;place-items:center;flex:none}',
+      '#kpst-bar .ic .material-symbols-outlined{font-size:22px}',
+      '#kpst-bar b{display:block;font-size:13px;color:#1e3a8a}html.dark #kpst-bar b{color:#bfdbfe}',
+      '#kpst-bar small{display:block;font-size:11px;color:#64748b;margin-top:1px}',
+      '#kpst-bar .tag{margin-left:auto;font-size:9px;font-weight:800;letter-spacing:.04em;color:#2563eb;background:#dbeafe;padding:3px 7px;border-radius:999px;flex:none}',
+      'html.dark #kpst-bar .tag{background:rgba(37,99,235,.25);color:#93c5fd}',
+      '#kpst-bar.busy{pointer-events:none;opacity:.85}',
+      '#kpst-bar.busy .ic{animation:kpst-p 1s ease-in-out infinite}@keyframes kpst-p{50%{transform:scale(.9);opacity:.7}}',
+      '#kpst-res{margin-top:8px;padding:10px 12px;border-radius:12px;font-size:12px;line-height:1.5;display:none}',
+      '#kpst-res.ok{display:block;background:#f0fdf4;border:1px solid #bbf7d0;color:#14532d}',
+      '#kpst-res.warn{display:block;background:#fffbeb;border:1px solid #fde68a;color:#78350f}',
+      '#kpst-res.err{display:block;background:#fef2f2;border:1px solid #fecaca;color:#991b1b}',
+      'html.dark #kpst-res.ok{background:rgba(22,163,74,.12);border-color:rgba(74,222,128,.3);color:#bbf7d0}',
+      'html.dark #kpst-res.warn{background:rgba(217,119,6,.12);border-color:rgba(251,191,36,.3);color:#fde68a}',
+      'html.dark #kpst-res.err{background:rgba(220,38,38,.12);border-color:rgba(248,113,113,.3);color:#fecaca}',
+      '#kpst-res .x{float:right;border:0;background:transparent;color:inherit;opacity:.6;font-size:16px;cursor:pointer;line-height:1}',
+      '.kpst-hl{box-shadow:0 0 0 3px rgba(37,99,235,.35)!important;border-color:#2563eb!important;transition:box-shadow .3s}'
+    ].join('');
+    document.head.appendChild(s);
+  }
+
+  function mount() {
+    var form = $('tx-form');
+    if (!form) return;
+    var bar = $('kpst-wrap');
+    if (!isOwner()) { if (bar) bar.style.display = 'none'; return; }
+    if (bar) { bar.style.display = ''; return; }
+    css();
+    var w = document.createElement('div'); w.id = 'kpst-wrap';
+    w.innerHTML = '<div id="kpst-bar" role="button" tabindex="0"><div class="ic"><span class="material-symbols-outlined">photo_camera</span></div>' +
+      '<div><b id="kpst-t">Isi dari foto nota</b><small id="kpst-s">Foto struk/invoice, nominal & tanggal terisi sendiri</small></div><span class="tag">UJI COBA</span></div>' +
+      '<input type="file" id="kpst-file" accept="image/*" style="display:none"><div id="kpst-res"></div>';
+    form.insertBefore(w, form.firstChild);
+    $('kpst-bar').onclick = function () { $('kpst-file').click(); };
+    $('kpst-bar').onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('kpst-file').click(); } };
+    $('kpst-file').onchange = function () { var f = this.files && this.files[0]; this.value = ''; if (f) scan(f); };
+  }
+
+  function busy(on, t) {
+    var b = $('kpst-bar'); if (!b) return;
+    b.classList.toggle('busy', !!on);
+    $('kpst-t').textContent = on ? (t || 'Membaca nota...') : 'Isi dari foto nota';
+    $('kpst-s').textContent = on ? 'Mohon tunggu sebentar' : 'Foto struk/invoice, nominal & tanggal terisi sendiri';
+  }
+  function show(kind, html) {
+    var r = $('kpst-res'); if (!r) return;
+    r.className = kind; r.innerHTML = '<button type="button" class="x" aria-label="Tutup">×</button>' + html;
+    r.querySelector('.x').onclick = function () { r.className = ''; r.innerHTML = ''; };
+  }
+
+  /* kecilkan foto agar cepat terkirim (sisi terpanjang 1600 px, JPEG) */
+  function shrink(file) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        try {
+          var M = 1600, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, M / Math.max(w, h));
+          var c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+          var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+          var data = c.toDataURL('image/jpeg', 0.78);
+          URL.revokeObjectURL(url);
+          c.toBlob(function (blob) { res({ b64: data.split(',')[1], blob: blob }); }, 'image/jpeg', 0.78);
+        } catch (e) { rej(e); }
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('Format foto tidak didukung')); };
+      img.src = url;
+    });
+  }
+
+  function cats() { try { return { s: (globalData.spendings || []).slice(), i: (globalData.incomes || []).slice() }; } catch (e) { return { s: [], i: [] }; } }
+
+  async function scan(file) {
+    var url = apiUrl(), l = lic() || {};
+    if (!url) return show('err', 'Server belum siap. Coba lagi nanti.');
+    if (navigator.onLine === false) return show('err', 'Perlu koneksi internet untuk membaca nota.');
+    busy(true, 'Menyiapkan foto...');
+    var shot;
+    try { shot = await shrink(file); } catch (e) { busy(false); return show('err', 'Foto tidak bisa dibuka. Coba foto ulang (format JPG/PNG).'); }
+    busy(true, 'Membaca nota...');
+    var c = cats(), res;
+    try {
+      var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var to = setTimeout(function () { try { ctl && ctl.abort(); } catch (e) {} }, 45000);
+      var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', signal: ctl ? ctl.signal : undefined,
+        body: JSON.stringify({ action: 'scan_receipt', token: l.token || '', image: shot.b64, mime: 'image/jpeg', categories: c.s, incomeCategories: c.i }) });
+      clearTimeout(to);
+      res = await r.json();
+    } catch (e) { busy(false); return show('err', 'Gagal terhubung ke server. Periksa internet lalu coba lagi.'); }
+    busy(false);
+    if (!res || !res.success) return show('err', esc((res && res.message) || 'Nota belum bisa dibaca.'));
+    fill(res.data || {}, shot.blob, file.name);
+  }
+
+  function setSel(id, val) {
+    var s = $(id); if (!s || !val) return false;
+    var opt = Array.prototype.find.call(s.options, function (o) { return o.value === val; }) ||
+      Array.prototype.find.call(s.options, function (o) { return o.value.toLowerCase() === String(val).toLowerCase(); });
+    if (!opt) return false;
+    s.value = opt.value; s.dispatchEvent(new Event('change', { bubbles: true })); return true;
+  }
+  function hl(id) { var e = $(id); if (!e) return; e.classList.add('kpst-hl'); setTimeout(function () { e.classList.remove('kpst-hl'); }, 2600); }
+  function setInput(id, v) { var e = $(id); if (!e) return; e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); hl(id); }
+
+  function fill(d, blob, fname) {
+    if (!d.total || d.total <= 0) {
+      return show('warn', '<b>Nominal tidak ditemukan.</b> ' + esc(d.note || 'Pastikan foto berisi nota yang jelas dan total terlihat.'));
+    }
+    var filled = [];
+    if (d.date) { setInput('tx-date', d.date); filled.push('tanggal'); }
+    var name = d.merchant || '';
+    if (d.items && d.items.length) name = name ? name + ' - ' + d.items.slice(0, 2).join(', ') : d.items.slice(0, 3).join(', ');
+    if (name) { setInput('tx-name', name.slice(0, 70)); filled.push('nama'); }
+    var cf = d.type === 'income' ? 'Income' : 'Spending';
+    var cfEl = $('tx-cashflow');
+    if (cfEl && cfEl.value !== cf) { setSel('tx-cashflow', cf); hl('tx-cashflow'); }
+    var catOk = setSel('tx-category', d.category);
+    if (catOk) { hl('tx-category'); filled.push('kategori'); }
+    var am = $('tx-amount');
+    if (am) { am.value = String(d.total); try { formatInputNominal(am); } catch (e) {} am.dispatchEvent(new Event('change', { bubbles: true })); hl('tx-amount'); filled.push('nominal'); }
+
+    // lampirkan foto nota sebagai bukti transaksi
+    var att = false;
+    try {
+      var inp = $('tx-files-input');
+      if (inp && blob && typeof DataTransfer !== 'undefined' && typeof handleTxFilesSelected === 'function') {
+        var dt = new DataTransfer();
+        dt.items.add(new File([blob], (fname || 'nota').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }));
+        inp.files = dt.files; handleTxFilesSelected(inp); att = true;
+      }
+    } catch (e) {}
+
+    var low = d.confidence && d.confidence < 0.7;
+    var h = '<b>' + (low ? 'Terbaca, tapi kurang yakin.' : 'Nota terbaca ✓') + '</b> ' + esc(d.merchant || '') + ' · <b>' + rp(d.total) + '</b>' +
+      (d.date ? ' · ' + esc(new Date(d.date + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })) : '') +
+      '<br>Terisi: ' + filled.join(', ') + (att ? ', foto jadi bukti' : '') + '.' +
+      (!catOk ? ' Kategori pilih sendiri.' : '') +
+      ' Pilih akun "Dari", periksa lagi, lalu simpan.' +
+      (d.note ? '<br><i>' + esc(d.note) + '</i>' : '');
+    show(low ? 'warn' : 'ok', h);
+    try { $('tx-amount').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+  }
+
+  window.kpStruk = { mount: mount, fill: fill };
+  function start() { try { mount(); } catch (e) { console.warn('kpstruk', e); } }
+  // muncul/hilang mengikuti status lisensi (bisa berubah setelah login)
+  function wrapNav() {
+    var f = window.navTo; if (typeof f !== 'function' || f.__kpst) return;
+    var w = function (p) { var r = f.apply(this, arguments); if (p === 'transaksi') setTimeout(start, 50); return r; };
+    for (var k in f) w[k] = f[k]; w.__kpst = true; window.navTo = w;
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(function () { start(); wrapNav(); }, 700); });
+  else setTimeout(function () { start(); wrapNav(); }, 700);
+  window.addEventListener('load', function () { setTimeout(function () { start(); wrapNav(); }, 1200); });
+})();
+</script>
+  <script>
 /* Kontrol Keuanganku: pengganti tampilan bawaan browser (drop down, kalender, centang, penggeser, unggah file) */
 (function () {
   if (window.__kpui) return;
