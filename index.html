@@ -3180,6 +3180,192 @@
 })();
   </script>
   <script>
+/* Rekapitulasi layar penuh + tombol "kembali" bawaan perangkat (Android, iPhone/iPad, tablet, PWA & browser) */
+(function () {
+  if (window.__kpnav) return;
+  window.__kpnav = true;
+  function $(id) { return document.getElementById(id); }
+  function toast(t) { try { if (typeof showSyncToast === 'function') showSyncToast(t); } catch (e) {} }
+
+  /* ================= 1. REKAPITULASI LAYAR PENUH ================= */
+  function recapCss() {
+    if ($('kpnav-css')) return;
+    var s = document.createElement('style'); s.id = 'kpnav-css';
+    s.textContent = [
+      '#recap-modal{padding:0!important;align-items:stretch!important;justify-content:stretch!important;background:#f8fafc!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}',
+      'html.dark #recap-modal{background:#0f172a!important}',
+      '#recap-modal-card{max-width:none!important;max-height:none!important;width:100%!important;height:100%!important;height:100dvh!important;border-radius:0!important;border:0!important;box-shadow:none!important;transform:none!important;transition:transform .22s ease,opacity .22s ease!important}',
+      '#recap-modal.opacity-0 #recap-modal-card{transform:translateX(28px)!important}',
+      '#recap-modal-card>div:first-child{padding-top:calc(env(safe-area-inset-top,0px) + 12px)!important;padding-bottom:12px!important}',
+      '#recap-modal-body{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)!important}',
+      '#recap-modal-body>*{max-width:1100px;margin-left:auto!important;margin-right:auto!important;width:100%}',
+      '#recap-modal-card>div:last-child:not(#recap-modal-body){padding-bottom:calc(env(safe-area-inset-bottom,0px) + 12px)!important}',
+      '#kpnav-recap-back{flex:none;width:40px;height:40px;margin:-4px 2px -4px -6px;border:0;background:transparent;border-radius:12px;display:grid;place-items:center;color:#334155;cursor:pointer}',
+      '#kpnav-recap-back:hover{background:rgba(148,163,184,.18)}html.dark #kpnav-recap-back{color:#e2e8f0}',
+      '#recap-modal-card>div:first-child>button[onclick^="closeRecapModal"]{display:none!important}',
+      'body.kpnav-full{overflow:hidden!important}'
+    ].join('');
+    document.head.appendChild(s);
+  }
+  function recapBack() {
+    var card = $('recap-modal-card'); if (!card || $('kpnav-recap-back')) return;
+    var hd = card.firstElementChild, left = hd && hd.firstElementChild; if (!left) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'kpnav-recap-back'; b.setAttribute('aria-label', 'Kembali'); b.title = 'Kembali';
+    b.innerHTML = '<span class="material-symbols-outlined" style="font-size:24px">arrow_back</span>';
+    b.onclick = function () { try { closeRecapModal(); } catch (e) {} };
+    left.insertBefore(b, left.firstChild);
+  }
+  function wrapRecap() {
+    ['openRecapModal', 'closeRecapModal'].forEach(function (n) {
+      var f = window[n]; if (typeof f !== 'function' || f.__kpnav) return;
+      var w = function () {
+        var r = f.apply(this, arguments);
+        try { if (n === 'openRecapModal') { recapBack(); document.body.classList.add('kpnav-full'); var bd = $('recap-modal-body'); if (bd) bd.scrollTop = 0; } else document.body.classList.remove('kpnav-full'); } catch (e) {}
+        return r;
+      };
+      for (var k in f) w[k] = f[k];
+      w.__kpnav = true; window[n] = w;
+    });
+  }
+
+  /* ================= 2. TOMBOL KEMBALI BAWAAN PERANGKAT ================= */
+  var pageStack = [], goingBack = false, lastRootBack = 0, exiting = false;
+  function curPage() {
+    var P = ['dashboard', 'rekapitulasi', 'transaksi', 'setup', 'kalkulator'];
+    for (var i = 0; i < P.length; i++) { var el = $('page-' + P[i]); if (el && !el.classList.contains('hidden')) return P[i]; }
+    return 'dashboard';
+  }
+  function wrapNav() {
+    var f = window.navTo; if (typeof f !== 'function' || f.__kpnav) return;
+    var w = function (page) {
+      try {
+        var cur = curPage();
+        if (!goingBack && page && page !== cur) { pageStack.push(cur); if (pageStack.length > 30) pageStack.shift(); }
+      } catch (e) {}
+      return f.apply(this, arguments);
+    };
+    for (var k in f) w[k] = f[k];
+    w.__kpnav = true; window.navTo = w;
+  }
+  function visible(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.classList.contains('hidden')) return false;
+    var cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return false;
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+  function splashOpen() { var s = $('splash-screen'); return !!(s && visible(s)); }
+  /* lapisan paling atas: dialog, pop-up, lembar bawah, layar penuh */
+  function topLayer() {
+    var vw = window.innerWidth, vh = window.innerHeight, best = null, bz = -1, idx = 0, bi = -1;
+    var cand = document.querySelectorAll('.kpd-ov,.kph-ov,.kpdr-ov,#kpbell-ov,#kpbell-sheet,[id*="modal"],[class*="fixed"],[id$="-ov"],[id$="-sheet"],[class*="-ov"]');
+    for (var i = 0; i < cand.length; i++) {
+      var el = cand[i], id = el.id || '';
+      if (id === 'splash-screen' || id === 'kp-trial-bar' || id === 'sync-toast' || el.tagName === 'HEADER' || el.tagName === 'NAV') continue;
+      if (/toast/i.test(id) || /toast/i.test(String(el.className))) continue;
+      var cs = getComputedStyle(el);
+      if (cs.position !== 'fixed') continue;
+      if (!visible(el)) continue;
+      var r = el.getBoundingClientRect();
+      if (r.width < vw * 0.6 || r.height < vh * 0.3) continue;
+      if (el.parentElement && el.parentElement.closest && el.parentElement.closest('.kpd-ov,.kph-ov,.kpdr-ov') && !el.matches('.kpd-ov,.kph-ov,.kpdr-ov')) continue;
+      var z = parseInt(cs.zIndex, 10); if (isNaN(z)) z = 0;
+      idx++;
+      if (z > bz || (z === bz && idx > bi)) { best = el; bz = z; bi = idx; }
+    }
+    return best;
+  }
+  function clickClose(el) {
+    var btns = el.querySelectorAll('button,[role=button],a');
+    var pick = null;
+    for (var i = 0; i < btns.length && !pick; i++) {
+      var b = btns[i]; if (!visible(b)) continue;
+      var oc = String(b.getAttribute('onclick') || ''), tx = (b.textContent || '').trim();
+      if (/close|tutup|batal|cancel|kembali|hide/i.test(oc) || /^(close|arrow_back)$/.test(tx) || /^(close|arrow_back)\s/.test(tx)) pick = b;
+    }
+    for (var j = 0; j < btns.length && !pick; j++) {
+      var t = (btns[j].textContent || '').replace(/\s+/g, ' ').trim();
+      if (visible(btns[j]) && /^(Tutup|Batal|Kembali|Tutup & Kembali|Nanti|Nanti saja|Lewati|Selesai|OK|Oke)\b/i.test(t.replace(/^(close|arrow_back)\s*/, ''))) pick = btns[j];
+    }
+    if (pick) { pick.click(); return true; }
+    return false;
+  }
+  function closeLayer(el) {
+    var id = el.id || '';
+    try {
+      if (id === 'recap-modal') { closeRecapModal(); return true; }
+      if (el.classList.contains('kph-ov')) { if (typeof kpHelpClose === 'function') kpHelpClose(); else el.remove(); return true; }
+      if (id === 'kpbell-ov' || id === 'kpbell-sheet') { if (typeof kpBellClose === 'function') kpBellClose(); else el.classList.add('hidden'); return true; }
+      if (el.classList.contains('kpdr-ov')) { var x = el.querySelector('[data-x]'); if (x) x.click(); else el.remove(); return true; }
+      if (el.classList.contains('kpd-ov')) {
+        var no = el.querySelector('[data-a="no"]') || el.querySelector('[data-a="cancel"]');
+        if (no) { no.click(); return true; }
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        if (el.isConnected && visible(el)) { var ok = el.querySelector('[data-a]'); if (ok) ok.click(); }
+        return true;
+      }
+    } catch (e) {}
+    if (clickClose(el)) return true;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    if (el.isConnected && visible(el)) el.classList.add('hidden');
+    return true;
+  }
+  function handleBack() {
+    /* daftar pilihan (dropdown) yang sedang terbuka */
+    var pop = document.querySelector('.kpu-pop');
+    if (pop && visible(pop)) { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); if (pop.isConnected && visible(pop)) pop.remove(); return true; }
+    var layer = topLayer();
+    if (layer) return closeLayer(layer);
+    /* kalkulator: dari sub-kalkulator kembali ke daftar kalkulator */
+    var sub = $('calc-sub-container');
+    if (curPage() === 'kalkulator' && sub && !sub.classList.contains('hidden') && typeof backToCalcMenu === 'function') { backToCalcMenu(); return true; }
+    /* pindah ke halaman sebelumnya */
+    var cur = curPage();
+    if (cur !== 'dashboard') {
+      var prev = null;
+      while (pageStack.length && !prev) { var p = pageStack.pop(); if (p !== cur) prev = p; }
+      goingBack = true;
+      try { navTo(prev || 'dashboard'); } catch (e) {}
+      goingBack = false;
+      try { window.scrollTo(0, 0); } catch (e) {}
+      return true;
+    }
+    return false;
+  }
+  function arm() { try { history.pushState({ kpGuard: Date.now() }, '', location.href); } catch (e) {} }
+  function onPop() {
+    if (exiting) return;
+    if (splashOpen()) { /* layar PIN: biarkan keluar seperti biasa */ exiting = true; try { history.back(); } catch (e) {} return; }
+    var handled = false;
+    try { handled = handleBack(); } catch (e) { handled = false; }
+    if (handled) { lastRootBack = 0; arm(); return; }
+    if (Date.now() - lastRootBack < 2200) { exiting = true; try { history.back(); } catch (e) {} return; }
+    lastRootBack = Date.now();
+    toast('Tekan kembali sekali lagi untuk keluar');
+    arm();
+  }
+  var installed = false;
+  function installBack() {
+    if (installed) return;
+    installed = true;
+    window.addEventListener('popstate', onPop);
+    if (!(history.state && history.state.kpGuard)) arm();
+  }
+
+  function start() {
+    try { recapCss(); recapBack(); wrapRecap(); wrapNav(); } catch (e) { console.warn('kpnav', e); }
+    /* pasang penahan tombol kembali setelah login Google (yang memakai #hash) selesai dibaca */
+    setTimeout(function () { try { if (!/access_token=/.test(location.hash)) installBack(); else setTimeout(installBack, 4000); } catch (e) {} }, 1500);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 500); });
+  else setTimeout(start, 500);
+  window.addEventListener('load', function () { setTimeout(function () { try { wrapRecap(); wrapNav(); recapBack(); } catch (e) {} }, 1000); });
+  window.kpNavBack = function () { try { return handleBack(); } catch (e) { return false; } };
+})();
+  </script>
+  <script>
 /* Kontrol Keuanganku: pengganti tampilan bawaan browser (drop down, kalender, centang, penggeser, unggah file) */
 (function () {
   if (window.__kpui) return;
