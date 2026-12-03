@@ -9038,6 +9038,9 @@
                 <p id="modal-cat-desc" class="text-[11px] text-gray-500 dark:text-gray-400">Pengaturan data master kategori</p>
               </div>
             </div>
+            <button onclick="closeSetupDbModal()" class="w-9 h-9 rounded-full bg-surface-container hover:bg-surface-container-high dark:bg-slate-800 dark:hover:bg-slate-700 text-on-surface flex items-center justify-center transition-all cursor-pointer">
+              <span class="material-symbols-outlined text-lg">close</span>
+            </button>
           </div>
 
           <!-- Body Popup Modal (12 Panel Kategori) -->
@@ -20264,8 +20267,10 @@ function formatReadableSheets(ss, parsed) {
     }
 
     function handleSetupModalBackdrop(e) {
+      // Sengaja tidak menutup saat area luar diketuk (agar isian tidak hilang tak sengaja). Tutup lewat tombol X / Selesai.
       if (e.target === document.getElementById('modal-setup-category')) {
-        closeSetupDbModal();
+        let c = document.getElementById('modal-setup-category-card');
+        if (c && c.animate) c.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.015)' }, { transform: 'scale(1)' }], { duration: 180 });
       }
     }
 
