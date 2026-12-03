@@ -3203,7 +3203,9 @@
       '#kpnav-recap-back{flex:none;width:40px;height:40px;margin:-4px 2px -4px -6px;border:0;background:transparent;border-radius:12px;display:grid;place-items:center;color:#334155;cursor:pointer}',
       '#kpnav-recap-back:hover{background:rgba(148,163,184,.18)}html.dark #kpnav-recap-back{color:#e2e8f0}',
       '#recap-modal-card>div:first-child>button[onclick^="closeRecapModal"]{display:none!important}',
-      'body.kpnav-full{overflow:hidden!important}'
+      'body.kpnav-full{overflow:hidden!important}',
+      'body.kpnav-full #btn-mask-balance-fab{z-index:2147483000!important;bottom:calc(env(safe-area-inset-bottom,0px) + 24px)!important}',
+      'body.kpnav-full:not(:has(.fixed.inset-0[class*="bg-black"]:not(#recap-modal):not(.hidden):not(.opacity-0))):not(:has(.fixed.inset-0[class*="bg-slate-9"]:not(.hidden):not(.opacity-0))) #btn-mask-balance-fab{opacity:1!important;pointer-events:auto!important}'
     ].join('');
     document.head.appendChild(s);
   }
@@ -5770,12 +5772,6 @@
         </div>
       </div>
 
-      <!-- Modal Footer -->
-      <div class="p-3 border-t border-outline-variant bg-surface dark:bg-slate-800 flex justify-end">
-        <button onclick="closeRecapModal()" class="px-5 py-2 bg-surface-container hover:bg-surface-container-high border rounded-xl text-xs font-bold text-on-surface-variant transition-colors">
-          Tutup & Kembali
-        </button>
-      </div>
     </div>
   </div>
 
@@ -5884,12 +5880,6 @@
         </div>
       </div>
 
-      <!-- Footer -->
-      <div class="p-4 border-t border-outline-variant bg-surface dark:bg-slate-800 flex justify-end">
-        <button type="button" onclick="closeZakatDalilModal()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs transition-colors shadow">
-          Tutup Rujukan Dalil
-        </button>
-      </div>
     </div>
   </div>
 
@@ -5906,9 +5896,6 @@
             <p class="text-[10px] text-gray-400">Kecualikan kas kecil / rekening non-pribadi</p>
           </div>
         </div>
-        <button type="button" onclick="closeRunwayAccountsModal()" class="w-8 h-8 rounded-full hover:bg-surface-container text-gray-400 hover:text-error flex items-center justify-center transition-colors">
-          <span class="material-symbols-outlined text-xl">close</span>
-        </button>
       </div>
 
       <div class="space-y-2 text-xs">
@@ -6002,9 +5989,6 @@
       <!-- Modal Footer -->
       <div class="p-3 sm:p-4 border-t border-outline-variant bg-surface dark:bg-slate-800 flex items-center justify-between gap-2">
         <span class="text-[10px] text-gray-500">Versi 3.0 Berkunci</span>
-        <button type="button" onclick="closeCloudScriptModal()" class="px-5 py-2 bg-surface-container hover:bg-surface-container-high border rounded-xl text-xs font-bold text-on-surface transition-colors cursor-pointer">
-          Tutup
-        </button>
       </div>
     </div>
   </div>
@@ -6101,7 +6085,6 @@
           <a id="receipt-download-btn" href="#" download="bukti-transaksi" target="_blank" class="px-3.5 py-1.5 bg-primary text-white font-bold rounded-xl text-xs flex items-center gap-1 hover:brightness-110 shadow transition-all">
             <span class="material-symbols-outlined text-sm">download</span> Download / Buka
           </a>
-          <button onclick="closeReceiptViewerModal()" class="px-3 py-1.5 border border-outline-variant rounded-xl text-on-surface-variant hover:bg-surface-container transition-all">Tutup</button>
         </div>
       </div>
     </div>
@@ -6138,9 +6121,6 @@
           <input type="checkbox" id="chk-dont-show-due-today" onchange="toggleDismissDueToday(this.checked)" class="rounded border-gray-400 text-primary">
           <span>Jangan tampilkan lagi pop-up ini hari ini</span>
         </label>
-        <button type="button" onclick="closeDueDateModalPopup()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold rounded-xl text-xs transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 shadow-sm">
-          <span>✕ Tutup</span>
-        </button>
       </div>
     </div>
   </div>
@@ -6252,9 +6232,6 @@
         <p>Di perangkat baru, scan barcode di atas menggunakan <b>Kamera Bawaan HP</b> atau <b>Google Lens</b>. Cara lain: di perangkat baru pilih <b>Tautkan Perangkat Ini</b> di layar masuk, lalu dari HP ini ketuk <b>Setup &gt; Akun &amp; Lisensi &gt; Scan Barcode QR</b>.</p>
       </div>
 
-      <button onclick="closePairDeviceModal()" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">
-        Tutup
-      </button>
     </div>
   </div>
 
@@ -8167,9 +8144,6 @@
                 <p id="modal-cat-desc" class="text-[11px] text-gray-500 dark:text-gray-400">Pengaturan data master kategori</p>
               </div>
             </div>
-            <button onclick="closeSetupDbModal()" class="w-9 h-9 rounded-full bg-surface-container hover:bg-surface-container-high dark:bg-slate-800 dark:hover:bg-slate-700 text-on-surface flex items-center justify-center transition-all cursor-pointer">
-              <span class="material-symbols-outlined text-lg">close</span>
-            </button>
           </div>
 
           <!-- Body Popup Modal (12 Panel Kategori) -->
