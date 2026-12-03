@@ -3480,7 +3480,7 @@
         '<button type="button" class="kpdtf-add" id="kpdtf-add">+ Tambah desain</button>' +
       '</div>' +
       '<div class="kpdtf-pl" id="kpdtf-pl"><div class="kpdtf-pl-top"><div><label class="font-bold text-gray-500">Daftar Harga Vendor <span style="font-weight:600;color:#94a3b8">(opsional)</span></label><p class="kpdtf-pl-sum" id="kpdtf-pl-sum"></p></div><button type="button" class="kpdtf-pl-btn" id="kpdtf-pl-tog">Atur</button></div>' +
-        '<div class="kpdtf-pl-ed"><p class="kpdtf-hint" style="margin:0 0 8px">Isi patokan harga dari vendor. Aplikasi memilih patokan otomatis sesuai panjang cetak: dipakai baris dengan "mulai dari" terbesar yang masih tercapai.</p>' +
+        '<div class="kpdtf-pl-ed"><p class="kpdtf-hint" style="margin:0 0 8px">Isi harga per panjang (lebar film tetap). Contoh: mulai 0 cm = 1.000/cm, mulai 30 cm = 500/cm, mulai 100 cm = 30.000/meter, mulai 1000 cm (10 m) = 25.000/meter. Aplikasi otomatis memilih harga <b>termurah</b>, termasuk bila lebih hemat ditagih sedikit lebih panjang.</p>' +
           '<div class="kpdtf-ph"><span>Mulai dari (cm)</span><span>Harga (Rp)</span><span>Dihitung</span><span></span></div>' +
           '<div id="kpdtf-pl-rows"></div>' +
           '<button type="button" class="kpdtf-add" id="kpdtf-pl-add">+ Tambah patokan harga</button>' +
@@ -3561,7 +3561,7 @@
   }
   function fillPl() {
     var d = getPl();
-    $('kpdtf-pl-rows').innerHTML = (d.tiers.length ? d.tiers : [{ f: 0, u: 'm' }]).map(plRow).join('');
+    $('kpdtf-pl-rows').innerHTML = (d.tiers.length ? d.tiers : [{ f: 0, p: 1000, u: 'cm' }, { f: 30, p: 500, u: 'cm' }, { f: 100, p: 30000, u: 'm' }, { f: 1000, p: 25000, u: 'm' }]).map(plRow).join('');
     $('kpdtf-rnd').value = String(d.round || 0);
   }
   function savePl() {
@@ -3579,13 +3579,25 @@
     try { if (typeof kpToast === 'function') kpToast('Daftar harga DTF disimpan'); } catch (e) {}
     if ($('kpdtf-result') && $('kpdtf-result').innerHTML) calc();
   }
+  function costOf(x, len) { return x.u === 'flat' ? x.p : x.u === 'cm' ? x.p * len : x.p * len / 100; }
+  /* Hitung semua patokan yang mungkin, pilih yang paling murah.
+     Patokan i berlaku untuk panjang [mulai_i, mulai_berikutnya). Bila panjang cetak masih di bawah mulai_i,
+     panjang yang ditagih dinaikkan ke mulai_i (film lebih panjang, tapi bisa jadi lebih murah). */
   function quote(L) {
     var d = getPl(); if (!d.tiers.length) return null;
-    var Lb = d.round ? Math.ceil(L / d.round - 1e-9) * d.round : L;
-    var tier = d.tiers[0];
-    d.tiers.forEach(function (x) { if (x.f <= Lb + 1e-9) tier = x; });
-    var cost = tier.u === 'flat' ? tier.p : tier.u === 'cm' ? tier.p * Lb : tier.p * Lb / 100;
-    return { Lb: Lb, tier: tier, cost: cost, round: d.round };
+    var T = d.tiers.slice().sort(function (a, b) { return a.f - b.f; });
+    var Lr = d.round ? Math.ceil(L / d.round - 1e-9) * d.round : L;
+    var normal = null, best = null;
+    T.forEach(function (x, i) {
+      var upper = i + 1 < T.length ? T[i + 1].f : Infinity;
+      if (Lr >= upper - 1e-9) return;
+      var Lb = Math.max(Lr, x.f), c = { tier: x, Lb: Lb, cost: costOf(x, Lb) };
+      if (x.f <= Lr + 1e-9 || (!normal && i === 0)) normal = c;
+      if (!best || c.cost < best.cost - 0.5) best = c;
+    });
+    if (!normal) normal = best;
+    if (normal && best && best.cost >= normal.cost - 0.5) best = normal;
+    return { normal: normal, best: best, Lr: Lr, round: d.round, cost: best.cost, Lb: best.Lb, tier: best.tier };
   }
 
   function clearRes() { var r = $('kpdtf-result'); if (r && r.innerHTML) r.innerHTML = ''; }
@@ -3680,12 +3692,16 @@
     var h = '<div class="kpdtf-res">';
     if (name) h += '<p style="font-weight:800;font-size:12.5px;color:#065f46;margin-bottom:6px;text-transform:uppercase">' + esc(name) + '</p>';
     h += '<p class="kpdtf-k">Perkiraan panjang film</p><p class="kpdtf-big">' + fmt(m, 2) + ' meter</p>';
-    h += '<p class="kpdtf-hint">' + fmt(L, 1) + ' cm × lebar ' + fmt(W, 1) + ' cm · dibulatkan ' + fmt(round10, 1) + ' m</p>';
+    h += '<p class="kpdtf-hint">' + fmt(L, 1) + ' cm × lebar ' + fmt(W, 1) + ' cm</p>';
     h += '<div class="kpdtf-stats"><div><span class="kpdtf-k">Total desain</span><b>' + fmt(total) + ' pcs</b></div>' +
       '<div><span class="kpdtf-k">Film terpakai desain</span><b>' + fmt(eff, 0) + '%</b></div>';
     if (Q) h += '<div><span class="kpdtf-k">Panjang ditagih</span><b>' + fmt(Q.Lb / 100, 2) + ' m</b></div><div><span class="kpdtf-k">Estimasi biaya cetak</span><b style="color:#047857">' + rp(cost) + '</b></div>';
     h += '</div>';
-    if (Q) h += '<div class="kpdtf-tier">Patokan dipakai: ' + esc(tierText(Q.tier)) + (Q.round ? ' · dibulatkan per ' + fmtLen(Q.round) : '') + '</div>';
+    if (Q) {
+      var hemat = Q.normal.cost - Q.best.cost;
+      if (hemat > 0.5) h += '<div class="kpdtf-tier">Rekomendasi termurah: tagih sebagai <b>' + fmtLen(Math.round(Q.best.Lb * 10) / 10) + '</b> (' + esc(tierText(Q.best.tier)) + ').<br><span style="font-weight:600">Bila dihitung sesuai panjang (' + fmtLen(Math.round(Q.Lr * 10) / 10) + ', ' + esc(tierText(Q.normal.tier)) + '): ' + rp(Q.normal.cost) + ' · lebih hemat ' + rp(hemat) + '</span></div>';
+      else h += '<div class="kpdtf-tier">Patokan dipakai: ' + esc(tierText(Q.best.tier)) + (Q.round ? ' · dibulatkan per ' + fmtLen(Q.round) : '') + '</div>';
+    }
     else h += '<p class="kpdtf-hint" style="margin-top:8px">Atur "Daftar Harga Vendor" di atas untuk sekalian melihat perkiraan biaya.</p>';
 
     h += '<table class="kpdtf-tbl"><tr><th>Desain</th><th>Ukuran</th><th style="text-align:right">Qty</th>' + (price > 0 ? '<th style="text-align:right">Biaya/pcs</th>' : '') + '</tr>';
@@ -3729,7 +3745,7 @@
     w.__kpdtf = true; window.setHPPMode = w;
   }
 
-  window.kpDtf = { active: function () { return active; }, getRows: getRows, setRows: setRows, calc: calc };
+  window.kpDtf = { active: function () { return active; }, getRows: getRows, setRows: setRows, calc: calc, quote: quote };
 
   function start() { try { mount(); wrap(); } catch (e) { console.warn('kpdtf', e); } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 500); });
