@@ -3413,6 +3413,16 @@
       '.kpdtf-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
       '.kpdtf-prev canvas{display:block;margin:0 auto;max-width:100%}',
       '.kpdtf-scroll{max-height:560px;overflow:auto;-webkit-overflow-scrolling:touch;border-radius:8px}',
+      '.kpdtf-bgbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;font-size:11px;font-weight:700;color:#64748b}',
+      '.kpdtf-bgbar button{display:flex;align-items:center;gap:5px;padding:4px 9px;border:1.5px solid #e2e8f0;border-radius:999px;background:transparent;font-size:11px;font-weight:800;color:inherit;cursor:pointer}',
+      '.kpdtf-bgbar button.on{border-color:#059669;color:#047857}html.dark .kpdtf-bgbar button.on{color:#6ee7b7}',
+      '.kpdtf-bgbar i{width:12px;height:12px;border-radius:4px;border:1px solid #94a3b8}',
+      '.kpdtf-bgbar i.terang{background:#fff}.kpdtf-bgbar i.gelap{background:#111827}.kpdtf-bgbar i.transparan{background:repeating-conic-gradient(#e5e7eb 0 25%,#fff 0 50%) 0 0/6px 6px}',
+      '.kpdtf-est{margin-top:10px;display:grid;gap:4px;padding:10px 12px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;font-size:12px}',
+      'html.dark .kpdtf-est{background:rgba(5,150,105,.12);border-color:rgba(52,211,153,.3)}',
+      '.kpdtf-est div{display:flex;justify-content:space-between;align-items:center}.kpdtf-est b{font-weight:900}',
+      '.kpdtf-est .big b{font-size:16px;color:#047857}html.dark .kpdtf-est .big b{color:#6ee7b7}',
+      '.kpdtf-est button{border:0;background:transparent;color:#059669;font-weight:800;font-size:12px;cursor:pointer;padding:0}',
       '.kpdtf-head{font-size:9.5px;font-weight:800;color:#64748b;text-transform:uppercase;letter-spacing:.02em;padding:0 2px}',
       '.kpdtf-row{margin-top:6px}',
       '.kpdtf-row input{width:100%;min-width:0;padding:8px 7px;border:1px solid #cbd5e1;border-radius:10px;background:transparent;font-weight:700;font-size:12px;outline:none;color:inherit}',
@@ -3779,33 +3789,51 @@
     return { shelves: shelves, length: y };
   }
 
-  function drawPreview(res, W, g, types) {
+  var BG = { terang: { bg: '#ffffff', line: '#94a3b8', txt: '#64748b', frame: 'rgba(148,163,184,.55)' },
+             gelap: { bg: '#111827', line: '#475569', txt: '#cbd5e1', frame: 'rgba(148,163,184,.35)' },
+             transparan: { bg: null, line: '#94a3b8', txt: '#64748b', frame: 'rgba(148,163,184,.55)' } };
+  function bgMode() { try { var v = localStorage.getItem('KP_DTF_BG'); return BG[v] ? v : 'terang'; } catch (e) { return 'terang'; } }
+  var lastPrev = null;
+  function drawPreview(res, W, g, types, Q) {
     var box = $('kpdtf-prevbox'); if (!box) return;
+    lastPrev = [res, W, g, types, Q];
+    var mode = bgMode(), B = BG[mode];
     var L = res.length, pxW = 600, sc = pxW / W, maxH = 9000, showL = Math.min(L, maxH / sc), cut = showL < L;
     var c = document.createElement('canvas'); c.width = pxW + 4; c.height = Math.ceil(showL * sc) + 4; c.style.width = (pxW / 2 + 2) + 'px';
     var x = c.getContext('2d');
-    x.fillStyle = '#ffffff'; x.fillRect(2, 2, pxW, showL * sc);
-    x.setLineDash([6, 5]); x.strokeStyle = '#94a3b8'; x.lineWidth = 2; x.strokeRect(2, 2, pxW, showL * sc); x.setLineDash([]);
+    if (B.bg) { x.fillStyle = B.bg; x.fillRect(2, 2, pxW, showL * sc); }
+    else { for (var cy = 0; cy < showL * sc; cy += 12) for (var cx = 0; cx < pxW; cx += 12) { x.fillStyle = ((cx + cy) / 12) % 2 ? '#e5e7eb' : '#ffffff'; x.fillRect(2 + cx, 2 + cy, Math.min(12, pxW - cx), Math.min(12, showL * sc - cy)); } }
+    x.setLineDash([6, 5]); x.strokeStyle = B.line; x.lineWidth = 2; x.strokeRect(2, 2, pxW, showL * sc); x.setLineDash([]);
     res.place.forEach(function (p) {
       if (p.y > showL) return;
       var t = types[p.t], im = IMG[t.rid], X = 2 + p.x * sc, Y = 2 + p.y * sc, w = p.w * sc, h = p.h * sc, col = COLORS[p.t % COLORS.length];
       if (im) {
         x.save(); x.translate(X + w / 2, Y + h / 2); if (p.rot) x.rotate(Math.PI / 2);
         var dw = p.rot ? h : w, dh = p.rot ? w : h; x.drawImage(im.cv, -dw / 2, -dh / 2, dw, dh); x.restore();
-        x.strokeStyle = 'rgba(148,163,184,.55)'; x.lineWidth = 1; x.strokeRect(X, Y, w, h);
+        x.strokeStyle = B.frame; x.lineWidth = 1; x.strokeRect(X, Y, w, h);
       } else {
         x.fillStyle = col + '33'; x.fillRect(X, Y, w, h); x.strokeStyle = col; x.lineWidth = 2; x.strokeRect(X, Y, w, h);
         if (w > 40 && h > 20) { x.fillStyle = col; x.font = '700 ' + Math.max(10, Math.min(22, h / 4)) + 'px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(t.n).slice(0, 14), X + w / 2, Y + h / 2); }
       }
     });
     // garis meter
-    x.fillStyle = '#64748b'; x.font = '600 16px sans-serif'; x.textAlign = 'right'; x.textBaseline = 'top';
+    x.fillStyle = B.txt; x.font = '600 16px sans-serif'; x.textAlign = 'right'; x.textBaseline = 'top';
     for (var m = 100; m < showL; m += 100) { var yy = 2 + m * sc; x.strokeStyle = 'rgba(239,68,68,.45)'; x.setLineDash([3, 4]); x.beginPath(); x.moveTo(2, yy); x.lineTo(pxW + 2, yy); x.stroke(); x.setLineDash([]); x.fillText(m / 100 + ' m', pxW - 4, yy + 3); }
     box.innerHTML = '';
+    var bar = document.createElement('div'); bar.className = 'kpdtf-bgbar';
+    bar.innerHTML = '<span>Warna kanvas:</span>' + Object.keys(BG).map(function (k) { return '<button type="button" data-bg="' + k + '" class="' + (k === mode ? 'on' : '') + '"><i class="' + k + '"></i>' + k.charAt(0).toUpperCase() + k.slice(1) + '</button>'; }).join('');
+    bar.onclick = function (e) { var b = e.target.closest('[data-bg]'); if (!b) return; try { localStorage.setItem('KP_DTF_BG', b.dataset.bg); } catch (x2) {} if (lastPrev) drawPreview.apply(null, lastPrev); };
+    box.appendChild(bar);
     var sw = document.createElement('div'); sw.className = 'kpdtf-scroll'; sw.appendChild(c); box.appendChild(sw);
     var p = document.createElement('p'); p.className = 'kpdtf-hint'; p.style.textAlign = 'center'; p.style.marginTop = '6px';
     p.textContent = 'Pratinjau susunan di film (garis merah = tiap 1 meter)' + (cut ? ' · ditampilkan ' + fmt(showL / 100, 1) + ' m pertama' : '');
     box.appendChild(p);
+    var est = document.createElement('div'); est.className = 'kpdtf-est';
+    est.innerHTML = '<div><span>Panjang film</span><b>' + fmt(L / 100, 2) + ' m</b></div>' +
+      (Q ? '<div><span>Panjang ditagih</span><b>' + fmt(Q.Lb / 100, 2) + ' m</b></div><div class="big"><span>Estimasi harga cetak</span><b>' + rp(Q.cost) + '</b></div>'
+         : '<div class="big"><span>Estimasi harga cetak</span><button type="button" id="kpdtf-est-set">Atur daftar harga ›</button></div>');
+    box.appendChild(est);
+    var es = $('kpdtf-est-set'); if (es) es.onclick = function () { var pl = $('kpdtf-pl'); if (!pl) return; fillPl(); pl.classList.add('open'); $('kpdtf-pl-tog').textContent = 'Tutup'; pl.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   }
   function preview(res, W, g, types) {
     var L = res.length, maxPx = 700, sc = 220 / W;
@@ -3877,7 +3905,7 @@
     h += '<p class="kpdtf-hint" style="margin-top:8px">Perkiraan otomatis. Susunan di software RIP bisa sedikit berbeda.</p>';
     h += '</div>';
     box.innerHTML = h;
-    try { drawPreview(res, W, g, types); } catch (e) { console.warn('kpdtf preview', e); }
+    try { drawPreview(res, W, g, types, Q); } catch (e) { console.warn('kpdtf preview', e); }
   }
 
   /* ---------- sambungkan ke setHPPMode bawaan ---------- */
