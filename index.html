@@ -5620,7 +5620,8 @@
 (function () {
   'use strict';
   function $(id) { return document.getElementById(id); }
-  function isOwner() { try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
+  /* Rilis untuk semua pengguna mulai 8 Desember 2026 (WITA); sebelum itu khusus pemilik */
+  function isOwner() { if (Date.now() >= Date.parse('2026-12-08T00:00:00+08:00')) return true; try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
   function css() {
     if ($('kpclr-css')) return;
     var s = document.createElement('style'); s.id = 'kpclr-css';
@@ -5697,7 +5698,8 @@
     var list = only ? [only] : BANKS;
     return list.map(function (b) { var on = b[1].toLowerCase() === String(cur).toLowerCase(); return '<button type="button" class="kpac-bk' + (on ? ' on' : '') + '" data-c="' + b[1] + '" style="--c:' + b[1] + '"><i></i>' + b[0] + (only ? ' (rekomendasi)' : '') + '</button>'; }).join('');
   }
-  function isOwner() { try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
+  /* Rilis untuk semua pengguna mulai 8 Desember 2026 (WITA); sebelum itu khusus pemilik */
+  function isOwner() { if (Date.now() >= Date.parse('2026-12-08T00:00:00+08:00')) return true; try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
   function gd() { return window.globalData || (typeof globalData !== 'undefined' ? globalData : null); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function defColor(acc) {
