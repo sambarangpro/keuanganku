@@ -5883,9 +5883,9 @@
   function wrapP(p, n) { p = ((p % n) + n) % n; if (p > n / 2) p -= n; return p; }
   /* p = jarak kartu dari tengah (negatif = di atas, positif = di bawah), boleh pecahan saat digeser */
   function place(c, p) {
-    var a = Math.abs(p), y, rx, o, sc = 1 - 0.07 * Math.min(a, 1.4);
-    if (p <= 0) { y = a <= 1 ? -a * (TOP - 6) : -(TOP - 6) - (a - 1) * 14; rx = Math.min(a, 1.4) * 24; c.style.transformOrigin = '50% 0'; }
-    else { y = a <= 1 ? a * (H + 6) : (H + 6) + (a - 1) * 14; rx = -Math.min(a, 1.4) * 24; c.style.transformOrigin = '50% 0'; }
+    var a = Math.abs(p), y, rx, o, sc = 1; /* semua kartu ukuran sama */
+    if (p <= 0) { y = a <= 1 ? -a * (TOP - 6) : -(TOP - 6) - (a - 1) * 14; rx = 0; c.style.transformOrigin = '50% 0'; }
+    else { y = a <= 1 ? a * (H + 6) : (H + 6) + (a - 1) * 14; rx = 0; c.style.transformOrigin = '50% 0'; }
     o = a <= 1 ? 1 : Math.max(0, 1 - (a - 1) / 0.6);
     c.style.transform = 'translate3d(0,' + y.toFixed(1) + 'px,0) rotateX(' + rx.toFixed(1) + 'deg) scale(' + sc.toFixed(3) + ')';
     c.style.opacity = o.toFixed(2);
@@ -5914,12 +5914,13 @@
     var cs = cards(), act = active();
     g.classList.toggle('kpst', act);
     if (!act) {
-      cs.forEach(function (c) { ['transform', 'opacity', 'zIndex', 'height', 'visibility', 'transformOrigin'].forEach(function (k) { c.style[k] = ''; }); c.classList.remove('kpst-front'); });
+      cs.forEach(function (c) { ['transform', 'opacity', 'zIndex', 'height', 'width', 'left', 'right', 'visibility', 'transformOrigin'].forEach(function (k) { c.style[k] = ''; }); c.classList.remove('kpst-front'); });
       g.style.height = ''; hint(g, false); toggleBtn(); return;
     }
-    cs.forEach(function (c) { c.style.height = ''; c.style.transform = ''; });
-    H = 0; cs.forEach(function (c) { H = Math.max(H, c.offsetHeight); });
-    cs.forEach(function (c) { c.style.height = H + 'px'; });
+    /* Proporsi kartu ATM asli (85,6 x 54 mm); di tablet lebar kartu dibatasi */
+    var W = Math.min(g.clientWidth, 440), L = Math.round((g.clientWidth - W) / 2);
+    H = Math.round(W / 1.586);
+    cs.forEach(function (c) { c.style.transform = ''; c.style.height = H + 'px'; c.style.width = W + 'px'; c.style.left = L + 'px'; c.style.right = 'auto'; });
     g.style.height = (TOP + H + BOT) + 'px';
     var i = pickDefault(cs); pos = i; curName = nameOf(cs[i]);
     hint(g, true); paint(pos); toggleBtn();
