@@ -4598,7 +4598,7 @@
       if (line) out.push(line); return out.length ? out : [''];
     }
     var F = function (w, s, it) { return (it ? 'italic ' : '') + w + ' ' + s + 'px ' + FONT; };
-    var det = [['Nama Barang', K.barang], ['Jumlah', K.jumlah], ['No. Polisi', K.nopol], ['Keterangan', K.ket]].filter(function (r) { return String(r[1] || '').trim(); });
+    var det = [['Nama Barang', K.barang], ['Jumlah', K.jumlah], ['Keterangan', K.ket]].filter(function (r) { return String(r[1] || '').trim(); });
     var rute = (K.rute || []).filter(function (r) { return String(r.n || r.a || r.b || '').trim(); });
     var biaya = (K.biaya || []).filter(function (b) { return String(b.n || '').trim() || b.p; });
     var total = biaya.reduce(function (a, b) { return a + (b.p || 0); }, 0);
@@ -4702,7 +4702,7 @@
     function rnd() { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; }
     var bx = KW / 2 - 300; x.fillStyle = INK;
     while (bx < KW / 2 + 300) { var bwid = 3 + Math.floor(rnd() * 4) * 2; x.fillRect(bx, y, bwid, 84); bx += bwid + 3 + Math.floor(rnd() * 3) * 3; }
-    t(String(d.no || ''), KW / 2, y + 120, F(700, 22), MUTE, 'center');
+    t(String(d.no || '') + (K.nopol ? '   •   ' + K.nopol : ''), KW / 2, y + 120, F(700, 22), MUTE, 'center');
     var HF = Math.min(H2, y + 200), c2 = document.createElement('canvas'); c2.width = KW; c2.height = HF;
     var x2 = c2.getContext('2d'); x2.drawImage(c, 0, 0); x2.fillStyle = TEAL; x2.fillRect(0, HF - 16, KW, 16); c = c2;
     return { canvas: c, total: total, dp: 0, sisa: lunas ? 0 : total };
