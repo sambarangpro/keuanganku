@@ -5616,6 +5616,58 @@
 })();
 </script>
   <script>
+/* Uji coba tampilan berwarna (khusus akun pemilik): kartu rekening bergradasi + ikon rekapitulasi berwarna */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function isOwner() { try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
+  function css() {
+    if ($('kpclr-css')) return;
+    var s = document.createElement('style'); s.id = 'kpclr-css';
+    var B = 'body.kpclr ';
+    s.textContent = [
+      B + '.acc-card{background:linear-gradient(135deg,color-mix(in srgb,var(--acc-color) 88%,#000),color-mix(in srgb,var(--acc-color) 72%,#fff))!important;border:0!important;box-shadow:0 8px 20px color-mix(in srgb,var(--acc-color) 30%,transparent)!important;color:#fff!important}',
+      B + '.acc-card::before{content:"";position:absolute;left:auto!important;right:-36px;top:-36px;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.13)!important;opacity:1!important}',
+      B + '.acc-card::after{content:"";position:absolute;right:16px;bottom:-44px;width:84px;height:84px;border-radius:50%;background:rgba(255,255,255,.08);pointer-events:none}',
+      B + '.acc-card > *{position:relative;z-index:1}',
+      B + '.acc-card-icon{background:rgba(255,255,255,.22)!important;color:#fff!important}',
+      B + '.acc-card-name{color:#fff!important}',
+      B + '.acc-card-bank,' + B + '.acc-card-meta,' + B + '.acc-card-meta *{color:rgba(255,255,255,.82)!important}',
+      B + '.acc-card-balance{color:#fff!important}',
+      B + '.acc-card-balance.is-negative{color:#fecaca!important}',
+      B + '.acc-copy-btn{color:rgba(255,255,255,.9)!important;background:rgba(255,255,255,.12)!important;border-radius:8px}',
+      B + '.kpclr-ico{background:linear-gradient(135deg,var(--k1),var(--k2))!important;color:#fff!important;box-shadow:0 6px 14px var(--ks)}',
+      B + '.kpclr-ico .material-symbols-outlined{color:#fff!important}'
+    ].join('');
+    document.head.appendChild(s);
+  }
+  function rgb(s) { var m = String(s).match(/(\d+),\s*(\d+),\s*(\d+)/); return m ? [+m[1], +m[2], +m[3]] : null; }
+  function mix(c, w, k) { return 'rgb(' + c.map(function (v, i) { return Math.round(v + (w[i] - v) * k); }).join(',') + ')'; }
+  function paintRekap() {
+    document.querySelectorAll('[onclick^="openRecapModal"]').forEach(function (tile) {
+      var box = tile.querySelector('.w-10.h-10') || tile.querySelector('.rounded-xl') || tile.querySelector('div > div'); if (!box || box.classList.contains('kpclr-ico')) return;
+      var c = rgb(getComputedStyle(box).color); if (!c || (c[0] > 220 && c[1] > 220 && c[2] > 220)) return;
+      box.style.setProperty('--k1', mix(c, [0, 0, 0], 0.08)); box.style.setProperty('--k2', mix(c, [255, 255, 255], 0.3)); box.style.setProperty('--ks', 'rgba(' + c.join(',') + ',.3)');
+      box.classList.add('kpclr-ico');
+    });
+  }
+  function apply() {
+    var on = isOwner();
+    document.body.classList.toggle('kpclr', on);
+    if (on) { css(); try { paintRekap(); } catch (e) {} }
+  }
+  function wrap(name) {
+    var f = window[name]; if (typeof f !== 'function' || f.__kpclr) return;
+    var w = function () { var r = f.apply(this, arguments); setTimeout(apply, 0); return r; };
+    for (var k in f) w[k] = f[k]; w.__kpclr = true; window[name] = w;
+  }
+  function start() { try { wrap('navTo'); wrap('renderDashboard'); apply(); } catch (e) {} }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 900); });
+  else setTimeout(start, 900);
+  window.addEventListener('load', function () { setTimeout(start, 1600); });
+})();
+</script>
+  <script>
 /* Kontrol Keuanganku: pengganti tampilan bawaan browser (drop down, kalender, centang, penggeser, unggah file) */
 (function () {
   if (window.__kpui) return;
