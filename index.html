@@ -5864,6 +5864,14 @@
       '#account-grid.kpst .acc-card-name{-webkit-line-clamp:1;line-clamp:1}',
       '#account-grid.kpst .acc-card-balance{position:absolute;top:16px;right:14px;max-width:44%;text-align:right;font-size:17px;line-height:1.2;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '#account-grid.kpst .acc-card-meta{margin-top:auto}',
+      '#account-grid.kpst .kpst-chip{position:absolute;left:18px;top:37%;height:35px;z-index:1;display:flex;align-items:center;gap:10px}',
+      '#account-grid.kpst .kpst-chip svg{width:46px!important;height:35px!important;max-width:none;flex-shrink:0;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}',
+      '#account-grid.kpst .kpst-chip .material-symbols-outlined{font-size:24px;color:rgba(255,255,255,.85);transform:rotate(90deg)}',
+      'body:not(.kpclr) #account-grid.kpst .kpst-chip .material-symbols-outlined{color:#94a3b8}',
+      '#account-grid.kpst .acc-card-meta{position:absolute;left:18px;right:16px;bottom:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0}',
+      '#account-grid.kpst .acc-card-meta > span[aria-hidden]{display:none}',
+      '#account-grid.kpst .acc-card-meta .acc-no{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:19px;font-weight:600;letter-spacing:1.5px;text-shadow:0 1px 2px rgba(0,0,0,.18)}',
+      '#account-grid.kpst .acc-card-meta .acc-owner{flex-basis:100%;order:3;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase}',
       '#account-grid.kpst .acc-card.kpst-front{box-shadow:0 10px 26px rgba(15,23,42,.25)!important}',
       '.kpst-hint{display:flex;align-items:center;justify-content:center;gap:4px;font-size:10.5px;color:#94a3b8;margin-top:6px}',
       '.kpst-hint .material-symbols-outlined{font-size:14px}',
@@ -5909,13 +5917,31 @@
     if (!show) { if (h) h.remove(); return; }
     if (!h) { h = document.createElement('p'); h.className = 'kpst-hint'; h.innerHTML = '<span class="material-symbols-outlined">swap_vert</span>Geser naik / turun untuk ganti kartu'; g.after(h); }
   }
+  var CHIP = '<svg viewBox="0 0 46 35" aria-hidden="true"><defs><linearGradient id="kpchipg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e27a"/><stop offset=".5" stop-color="#d4a82f"/><stop offset="1" stop-color="#f3d36b"/></linearGradient></defs>'
+    + '<rect x=".5" y=".5" width="45" height="34" rx="6" fill="url(#kpchipg)" stroke="#a87f1c" stroke-width=".8"/>'
+    + '<path d="M0 12h14M0 23h14M32 12h14M32 23h14M14 0v35M32 0v35M14 12h18M14 23h18" stroke="#9b7419" stroke-width=".9" fill="none" opacity=".75"/>'
+    + '<rect x="17" y="14" width="12" height="7" rx="2" fill="none" stroke="#9b7419" stroke-width=".9" opacity=".75"/></svg>'
+    + '<span class="material-symbols-outlined">wifi</span>';
+  /* Hiasan ala kartu ATM: chip + nomor rekening dikelompokkan 4 digit */
+  function dress(cs, act) {
+    cs.forEach(function (c) {
+      var chip = c.querySelector('.kpst-chip'), no = c.querySelector('.acc-no');
+      if (act && !chip) { chip = document.createElement('div'); chip.className = 'kpst-chip'; chip.innerHTML = CHIP; c.appendChild(chip); }
+      if (!act && chip) chip.remove();
+      if (no) {
+        if (!no.dataset.raw) no.dataset.raw = no.textContent;
+        var raw = no.dataset.raw, digits = raw.replace(/\s+/g, '');
+        no.textContent = act && /^[0-9-]{6,}$/.test(digits) ? digits.replace(/-/g, '').replace(/(.{4})(?=.)/g, '$1 ') : raw;
+      }
+    });
+  }
   function layout() {
     var g = grid(); if (!g) return;
     var cs = cards(), act = active();
     g.classList.toggle('kpst', act);
     if (!act) {
       cs.forEach(function (c) { ['transform', 'opacity', 'zIndex', 'height', 'width', 'left', 'right', 'visibility', 'transformOrigin'].forEach(function (k) { c.style[k] = ''; }); c.classList.remove('kpst-front'); });
-      g.style.height = ''; hint(g, false); toggleBtn(); return;
+      g.style.height = ''; hint(g, false); dress(cs, false); toggleBtn(); return;
     }
     /* Proporsi kartu ATM asli (85,6 x 54 mm); di tablet lebar kartu dibatasi */
     var W = Math.min(g.clientWidth, 440), L = Math.round((g.clientWidth - W) / 2);
@@ -5923,7 +5949,7 @@
     cs.forEach(function (c) { c.style.transform = ''; c.style.height = H + 'px'; c.style.width = W + 'px'; c.style.left = L + 'px'; c.style.right = 'auto'; });
     g.style.height = (TOP + H + BOT) + 'px';
     var i = pickDefault(cs); pos = i; curName = nameOf(cs[i]);
-    hint(g, true); paint(pos); toggleBtn();
+    dress(cs, true); hint(g, true); paint(pos); toggleBtn();
   }
   function toggleBtn() {
     var badge = document.getElementById('account-count-badge'); if (!badge || !isOwner()) return;
