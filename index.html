@@ -4599,12 +4599,12 @@
     }
     var F = function (w, s, it) { return (it ? 'italic ' : '') + w + ' ' + s + 'px ' + FONT; };
     var det = [['Nama Barang', K.barang], ['Jumlah', K.jumlah], ['No. Polisi', K.nopol], ['Keterangan', K.ket]].filter(function (r) { return String(r[1] || '').trim(); });
-    var rute = (K.rute || []).filter(function (r) { return String(r.n || r.a || '').trim(); });
+    var rute = (K.rute || []).filter(function (r) { return String(r.n || r.a || r.b || '').trim(); });
     var biaya = (K.biaya || []).filter(function (b) { return String(b.n || '').trim() || b.p; });
     var total = biaya.reduce(function (a, b) { return a + (b.p || 0); }, 0);
     // tinggi
     var detH = det.reduce(function (a, r) { return a + Math.max(1, wrap(r[1], F(700, 30), CW - 330).length) * 40 + 22; }, 0);
-    var ruteH = rute.reduce(function (a, r) { return a + 44 + wrap(r.a, F(400, 25), CW - 120).filter(Boolean).length * 34 + 30; }, 0);
+    var ruteH = rute.reduce(function (a, r) { return a + 44 + wrap(r.a, F(400, 25), CW - 120).filter(Boolean).length * 34 + (r.b ? wrap(r.b, F(700, 24), CW - 170).length * 34 + 16 : 0) + 30; }, 0);
     var H2 = 330 + 210 + (det.length ? 90 + detH : 0) + (rute.length ? 90 + ruteH : 0) + 90 + biaya.length * 52 + 150 + 360;
     var c = document.createElement('canvas'); c.width = KW; c.height = H2;
     var x = c.getContext('2d');
@@ -4661,7 +4661,15 @@
         t(lab, PAD + 72, y - 18 + 6, F(800, 17), col);
         t(r.n || '-', PAD + 72, y + 22, F(800, 30), INK);
         var al = wrap(r.a, F(400, 25), CW - 120).filter(Boolean); al.forEach(function (l, j) { t(l, PAD + 72, y + 58 + j * 34, F(400, 25), MUTE); });
-        y += 44 + al.length * 34 + 30;
+        var by = y + 58 + al.length * 34 + 8, bl = r.b ? wrap(r.b, F(700, 24), CW - 170) : [];
+        if (bl.length) {
+          x.fillStyle = '#F0FDFA'; rr(PAD + 64, by - 30, CW - 70, bl.length * 34 + 16, 12); x.fill();
+          x.save(); x.translate(PAD + 82, by - 22); x.strokeStyle = TEAL; x.lineWidth = 2.5; x.lineJoin = 'round';
+          x.beginPath(); x.moveTo(11, 1); x.lineTo(21, 6); x.lineTo(21, 18); x.lineTo(11, 23); x.lineTo(1, 18); x.lineTo(1, 6); x.closePath(); x.stroke();
+          x.beginPath(); x.moveTo(1, 6); x.lineTo(11, 11); x.lineTo(21, 6); x.moveTo(11, 11); x.lineTo(11, 23); x.stroke(); x.restore();
+          bl.forEach(function (l, j) { t(l, PAD + 118, by + j * 34, F(700, 24), DARK); });
+        }
+        y += 44 + al.length * 34 + (bl.length ? bl.length * 34 + 16 : 0) + 30;
       });
       x.strokeStyle = '#CBD5E1'; x.lineWidth = 4; x.setLineDash([10, 10]); x.beginPath(); x.moveTo(PAD + 22, pts[0][0]); x.lineTo(PAD + 22, pts[pts.length - 1][0]); x.stroke(); x.setLineDash([]);
       pts.forEach(function (p) { x.fillStyle = '#fff'; x.beginPath(); x.arc(PAD + 22, p[0], 17, 0, 7); x.fill(); x.fillStyle = p[1]; x.beginPath(); x.arc(PAD + 22, p[0], 13, 0, 7); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(PAD + 22, p[0], 5, 0, 7); x.fill(); });
@@ -4761,6 +4769,7 @@
       '.kpinv-k{display:none}.kpinv-kmode .kpinv-k{display:block}.kpinv-kmode .kpinv-s{display:none}',
       '.kpik-r{display:grid;grid-template-columns:62px minmax(0,1fr) minmax(0,1.2fr) 26px;gap:6px;align-items:center;margin-top:6px}',
       '.kpik-r span{font-size:10px;font-weight:900;text-transform:uppercase}.kpik-r input{width:100%;min-width:0;padding:8px 9px;border:1px solid #cbd5e1;border-radius:10px;background:transparent;font-weight:700;font-size:12.5px;outline:none;color:inherit}',
+      '.kpik-r .kpik-rb{grid-column:2/4;font-weight:600;font-size:12px;border-style:dashed}',
       '.kpik-b{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 26px;gap:6px;align-items:center;margin-top:6px}',
       '.kpik-b input{width:100%;min-width:0;padding:8px 9px;border:1px solid #cbd5e1;border-radius:10px;background:transparent;font-weight:700;font-size:12.5px;outline:none;color:inherit}',
       'html.dark .kpik-r input,html.dark .kpik-b input{border-color:#475569}',
@@ -4778,7 +4787,7 @@
       '<button type="button" class="kpinv-del" aria-label="Hapus">×</button></div>';
   }
 
-  function ruteHtml(r) { r = r || {}; return '<div class="kpik-r"><span></span><input data-r="n" placeholder="Nama tempat" value="' + esc(r.n) + '"><input data-r="a" placeholder="Alamat / jalan" value="' + esc(r.a) + '"><button type="button" class="kpinv-del kpik-del">×</button></div>'; }
+  function ruteHtml(r) { r = r || {}; return '<div class="kpik-r"><span></span><input data-r="n" placeholder="Nama tempat" value="' + esc(r.n) + '"><input data-r="a" placeholder="Alamat / jalan" value="' + esc(r.a) + '"><button type="button" class="kpinv-del kpik-del">×</button><input data-r="b" class="kpik-rb" placeholder="Barang diambil / diantar di titik ini (opsional)" value="' + esc(r.b) + '"></div>'; }
   function biayaHtml(b) { b = b || {}; return '<div class="kpik-b"><input data-b="n" placeholder="Nama biaya" value="' + esc(b.n) + '"><input data-b="p" inputmode="numeric" placeholder="0" value="' + esc(b.p ? Math.round(b.p).toLocaleString('id-ID') : '') + '"><button type="button" class="kpinv-del kpik-del">×</button></div>'; }
   function ruteLabels() {
     var rs = document.querySelectorAll('#kpik-rute .kpik-r');
@@ -4820,7 +4829,7 @@
       '<div><label class="kpinv-lbl">Nomor</label><input class="kpinv-in" id="kpinv-no" inputmode="numeric"></div></div>' +
       '<div class="kpinv-k">' +
         '<div class="kpinv-two"><div><label class="kpinv-lbl">Jam (opsional)</label><input class="kpinv-in" type="time" id="kpik-time"></div><div><label class="kpinv-lbl">No. Polisi</label><input class="kpinv-in" id="kpik-nopol" placeholder="DD 2138 XCR"></div></div>' +
-        '<label class="kpinv-lbl">Nama barang</label><input class="kpinv-in" id="kpik-barang" placeholder="Contoh: Brosur PSB, Spanduk">' +
+        '<label class="kpinv-lbl">Nama barang keseluruhan (opsional)</label><input class="kpinv-in" id="kpik-barang" placeholder="Kosongkan bila barang ditulis per titik rute">' +
         '<div class="kpinv-two"><div><label class="kpinv-lbl">Jumlah</label><input class="kpinv-in" id="kpik-jumlah" placeholder="Contoh: 3 Nota"></div><div><label class="kpinv-lbl">Keterangan</label><input class="kpinv-in" id="kpik-ket" placeholder="Contoh: Nota lampiran"></div></div>' +
         '<label class="kpinv-lbl">Rute (paling atas = asal, paling bawah = tujuan)</label><div id="kpik-rute"></div><button type="button" class="kpinv-add" id="kpik-addrute">+ Tambah titik singgah</button>' +
         '<label class="kpinv-lbl">Rincian biaya</label><div id="kpik-biaya"></div><button type="button" class="kpinv-add" id="kpik-addbiaya">+ Tambah biaya</button>' +
@@ -4887,7 +4896,7 @@
       return { n: r.querySelector('[data-k=n]').value.trim(), q: parseInt(r.querySelector('[data-k=q]').value, 10) || 0, p: num(r.querySelector('[data-k=p]').value) };
     }).filter(function (it) { return it.n || it.q || it.p; });
     if (isK()) {
-      var rute = Array.prototype.map.call(document.querySelectorAll('#kpik-rute .kpik-r'), function (r) { return { n: r.querySelector('[data-r=n]').value.trim(), a: r.querySelector('[data-r=a]').value.trim() }; });
+      var rute = Array.prototype.map.call(document.querySelectorAll('#kpik-rute .kpik-r'), function (r) { return { n: r.querySelector('[data-r=n]').value.trim(), a: r.querySelector('[data-r=a]').value.trim(), b: r.querySelector('[data-r=b]').value.trim() }; });
       var biaya = Array.prototype.map.call(document.querySelectorAll('#kpik-biaya .kpik-b'), function (r) { return { n: r.querySelector('[data-b=n]').value.trim(), p: num(r.querySelector('[data-b=p]').value) }; }).filter(function (b) { return b.n || b.p; });
       return { tpl: cur, kind: 'kurir', cust: $('kpinv-cust').value.trim(), date: $('kpinv-date').value || today(), no: $('kpinv-no').value.trim(), items: [], dp: 0, note: $('kpinv-note').value,
         k: { time: $('kpik-time').value, nopol: $('kpik-nopol').value.trim(), barang: $('kpik-barang').value.trim(), jumlah: $('kpik-jumlah').value.trim(), ket: $('kpik-ket').value.trim(), rute: rute, biaya: biaya, status: $('kpik-status').value } };
