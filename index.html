@@ -5840,6 +5840,73 @@
 })();
   </script>
   <script>
+/* Uji coba (khusus pemilik): kartu rekening ditumpuk, yang terlihat hanya nama akun; ketuk untuk membuka */
+(function () {
+  'use strict';
+  var STRIP = 54, KEY = 'KP_ACC_STACK';
+  function isOwner() { try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
+  function on() { try { return localStorage.getItem(KEY) !== '0'; } catch (e) { return true; } }
+  function setOn(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) {} }
+  function css() {
+    if (document.getElementById('kpst-css')) return;
+    var s = document.createElement('style'); s.id = 'kpst-css';
+    s.textContent = [
+      '#account-grid.kpst{display:block!important}',
+      '#account-grid.kpst .acc-card{min-height:0;transition:margin-top .32s cubic-bezier(.2,.8,.2,1),box-shadow .25s,transform .2s}',
+      '#account-grid.kpst .acc-card + .acc-card{box-shadow:0 -6px 16px rgba(15,23,42,.14)!important}',
+      '#account-grid.kpst .acc-card:not(.kpst-open):not(:last-child) .acc-card-top{min-height:26px}',
+      '#account-grid.kpst .acc-card .acc-card-name{-webkit-line-clamp:1;line-clamp:1}',
+      '.kpst-tg{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:rgba(37,99,235,.1);color:#2563eb;border:0}',
+      'html.dark .kpst-tg{background:rgba(96,165,250,.15);color:#93c5fd}',
+      '.kpst-tg .material-symbols-outlined{font-size:16px}'
+    ].join('\n');
+    document.head.appendChild(s);
+  }
+  function layout() {
+    var g = document.getElementById('account-grid'); if (!g) return;
+    var cards = g.querySelectorAll('.acc-card'), active = isOwner() && on() && cards.length > 1;
+    g.classList.toggle('kpst', active);
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i]; c.style.zIndex = active ? String(i + 1) : '';
+      if (!active || i === 0) { c.style.marginTop = ''; continue; }
+      var prev = cards[i - 1];
+      c.style.marginTop = prev.classList.contains('kpst-open') ? '10px' : (-(prev.offsetHeight - STRIP)) + 'px';
+    }
+    toggleBtn();
+  }
+  function toggleBtn() {
+    var badge = document.getElementById('account-count-badge'); if (!badge || !isOwner()) return;
+    var row = badge.parentElement, b = row.querySelector('.kpst-tg');
+    if (!b) {
+      b = document.createElement('button'); b.type = 'button'; b.className = 'kpst-tg';
+      b.onclick = function () { setOn(!on()); var g = document.getElementById('account-grid'); if (g) g.querySelectorAll('.kpst-open').forEach(function (c) { c.classList.remove('kpst-open'); }); layout(); };
+      row.appendChild(b);
+    }
+    b.innerHTML = on() ? '<span class="material-symbols-outlined">grid_view</span>Grid' : '<span class="material-symbols-outlined">stacks</span>Tumpuk';
+    b.title = on() ? 'Tampilkan kartu berderet' : 'Tumpuk kartu';
+  }
+  /* Ketuk kartu yang tertumpuk: buka dulu; ketuk lagi untuk aksi biasa */
+  document.addEventListener('click', function (e) {
+    var g = document.getElementById('account-grid'); if (!g || !g.classList.contains('kpst')) return;
+    var c = e.target.closest && e.target.closest('#account-grid .acc-card'); if (!c) return;
+    if (c.classList.contains('kpst-open') || c === g.lastElementChild) return;
+    e.stopPropagation(); e.preventDefault();
+    g.querySelectorAll('.kpst-open').forEach(function (x) { x.classList.remove('kpst-open'); });
+    c.classList.add('kpst-open'); layout();
+  }, true);
+  function wrap(name) {
+    var f = window[name]; if (typeof f !== 'function' || f.__kpst) return;
+    var w = function () { var r = f.apply(this, arguments); try { css(); setTimeout(layout, 0); } catch (e) {} return r; };
+    for (var k in f) w[k] = f[k]; w.__kpst = true; window[name] = w;
+  }
+  function start() { css(); wrap('renderDashboard'); layout(); }
+  window.addEventListener('resize', function () { setTimeout(layout, 50); });
+  window.kpStack = { layout: layout };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 1000); }); else setTimeout(start, 1000);
+  setTimeout(start, 2200);
+})();
+  </script>
+  <script>
 /* Kontrol Keuanganku: pengganti tampilan bawaan browser (drop down, kalender, centang, penggeser, unggah file) */
 (function () {
   if (window.__kpui) return;
