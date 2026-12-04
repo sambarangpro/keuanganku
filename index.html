@@ -4559,17 +4559,21 @@
     });
 
     // ringkasan
-    var dp = Math.min(d.dp || 0, total), sisa = total - dp, sy = ry + 40, sw = 470, sx = R - sw;
-    var lines = dp > 0 ? [['Subtotal', rp(total)], ['DP / Uang muka', '− ' + rp(dp)]] : [];
+    var dp = Math.min(d.dp || 0, total), paid = !!d.lunas || (dp > 0 && dp >= total), sisa = paid ? 0 : total - dp, sy = ry + 40, sw = 470, sx = R - sw;
+    var lines = dp > 0 && !paid ? [['Subtotal', rp(total)], ['DP / Uang muka', '− ' + rp(dp)]] : [];
     lines.forEach(function (l, i) { t(l[0], sx + 10, sy + 34 + i * 46, F(400, 24), MUTE); t(l[1], R - 10, sy + 34 + i * 46, F(700, 24), INK, 'right'); });
     var py2 = sy + lines.length * 46 + (lines.length ? 16 : 0);
-    var big = dp > 0 ? (sisa > 0 ? ['SISA BAYAR', sisa] : ['TOTAL', total]) : ['TOTAL', total];
+    var big = !paid && dp > 0 ? ['SISA BAYAR', sisa] : ['TOTAL', total];
     x.fillStyle = '#18181B'; rr(sx, py2, sw, 92, 20); x.fill();
     x.fillStyle = grad(sx, sx + sw); rr(sx, py2, 12, 92, 6); x.fill();
     t(big[0], sx + 36, py2 + 58, F(800, 22), 'rgba(255,255,255,.75)');
     t(rp(big[1]), R - 30, py2 + 62, F(800, 40), '#FFFFFF', 'right');
-    if (dp > 0) t(sisa > 0 ? 'Total pesanan ' + rp(total) : 'LUNAS • Total ' + rp(total), R - 10, py2 + 128, F(700, 20), sisa > 0 ? MUTE : '#059669', 'right');
-    var endY = py2 + 92 + (dp > 0 ? 50 : 0);
+    var stTxt = paid ? '✓  LUNAS' : 'BELUM LUNAS';
+    x.font = F(800, 22); var stw = x.measureText(stTxt).width + 44;
+    x.fillStyle = paid ? '#D1FAE5' : '#FEE2E2'; rr(R - stw, py2 + 108, stw, 44, 22); x.fill();
+    t(stTxt, R - stw / 2, py2 + 138, F(800, 22), paid ? '#047857' : '#B91C1C', 'center');
+    if (!paid && dp > 0) t('Total pesanan ' + rp(total), R - stw - 20, py2 + 138, F(700, 20), MUTE, 'right');
+    var endY = py2 + 160;
 
     // pembayaran + catatan (kiri bawah)
     var by = Math.max(endY + 60, 1290), bw = R - P;
@@ -4598,7 +4602,7 @@
       t(ct[0], cx + 14, fy + 59, F(800, 14), '#fff', 'center');
       t(ct[1], cx + 38, fy + 60, F(700, 22), '#E4E4E7'); x.font = F(700, 22); cx += 38 + x.measureText(ct[1]).width + 40;
     });
-    return { canvas: c, total: total, dp: dp, sisa: sisa };
+    return { canvas: c, total: total, dp: dp, sisa: sisa, paid: paid };
   }
 
   /* ---------- desain nota IKHWA KURIR (ukuran mengikuti isi) ---------- */
@@ -4854,6 +4858,7 @@
       '<div class="kpinv-s"><label class="kpinv-lbl">Daftar barang</label><div class="kpinv-head"><span>Nama</span><span>Qty</span><span>Harga satuan</span><span></span></div>' +
       '<div id="kpinv-rows"></div><button type="button" class="kpinv-add" id="kpinv-add">+ Tambah barang</button>' +
       '<label class="kpinv-lbl">DP / uang muka (kosongkan bila tidak ada)</label><input class="kpinv-in" id="kpinv-dp" inputmode="numeric" placeholder="0">' +
+      '<label class="kpinv-lbl">Status pembayaran</label><select class="kpinv-in" id="kpinv-status"><option value="belum">Belum lunas</option><option value="lunas">Lunas</option></select>' +
       '</div><div class="kpinv-sum" id="kpinv-sum"></div>' +
       '<label class="kpinv-lbl">Catatan</label><input class="kpinv-in" id="kpinv-note">' +
       '<button type="button" class="kpinv-go" id="kpinv-go">Buat Invoice</button>' +
@@ -4896,6 +4901,7 @@
     noTouched = !!d.no; $('kpinv-no').value = d.no || nextNo($('kpinv-date').value);
     $('kpinv-rows').innerHTML = (d.items && d.items.length ? d.items : [{}]).map(rowHtml).join('');
     $('kpinv-dp').value = d.dp ? Math.round(d.dp).toLocaleString('id-ID') : '';
+    $('kpinv-status').value = d.lunas ? 'lunas' : 'belum';
     $('kpinv-note').value = d.note != null ? d.note : tpl(cur).note;
     var K = d.k || {}, np = ''; try { np = localStorage.getItem('KP_KURIR_NOPOL') || 'DD 2138 XCR'; } catch (e) { np = 'DD 2138 XCR'; }
     $('kpik-time').value = K.time || ''; $('kpik-nopol').value = K.nopol != null ? K.nopol : np;
@@ -4918,7 +4924,7 @@
         k: { time: $('kpik-time').value, nopol: $('kpik-nopol').value.trim(), barang: $('kpik-barang').value.trim(), jumlah: $('kpik-jumlah').value.trim(), ket: $('kpik-ket').value.trim(), rute: rute, biaya: biaya, status: $('kpik-status').value } };
     }
     return { tpl: cur, cust: $('kpinv-cust').value.trim(), addr: $('kpinv-addr').value.trim(), date: $('kpinv-date').value || today(), no: $('kpinv-no').value.trim(),
-      items: items, dp: num($('kpinv-dp').value), note: $('kpinv-note').value };
+      items: items, dp: num($('kpinv-dp').value), note: $('kpinv-note').value, lunas: $('kpinv-status').value === 'lunas' };
   }
   function sum() {
     var d = read();
@@ -4951,7 +4957,7 @@
       $('kpinv-prev').classList.add('on');
       // simpan ke riwayat (nomor sama = diperbarui)
       var L = list(), i = L.findIndex(function (v) { return v.no === d.no && (v.tpl || 'zy') === d.tpl; });
-      var rec = { tpl: d.tpl, no: d.no, cust: d.cust, addr: d.addr, date: d.date, items: d.items, dp: r.dp, note: d.note, total: r.total, updatedAt: Date.now(), createdAt: i >= 0 ? bornAt(L[i]) : Date.now(), k: d.k, lunas: d.kind === 'kurir' ? d.k.status === 'lunas' : (i >= 0 ? !!L[i].lunas : false), dpRecorded: i >= 0 ? !!L[i].dpRecorded : false };
+      var rec = { tpl: d.tpl, no: d.no, cust: d.cust, addr: d.addr, date: d.date, items: d.items, dp: r.dp, note: d.note, total: r.total, updatedAt: Date.now(), createdAt: i >= 0 ? bornAt(L[i]) : Date.now(), k: d.k, lunas: d.kind === 'kurir' ? d.k.status === 'lunas' : !!d.lunas, dpRecorded: i >= 0 ? !!L[i].dpRecorded : false };
       if (i >= 0) L[i] = rec; else L.unshift(rec);
       if (L.length > 2000) L.length = 2000;
       if (!silentOpen) editing = d.no;
@@ -5006,8 +5012,8 @@
       var lk = isLocked(v);
       var sisa = Math.max(0, (v.total || 0) - (v.dp || 0));
       var lunas = !!v.lunas || sisa <= 0;
-      return '<div class="kpinv-hi"><div class="m"><b>' + esc(v.cust) + '</b><small>' + esc(v.no) + ' · ' + rpSp(v.total || 0) + (lk ? ' · 🔒 terkunci' : '') + '</small></div>' +
-        '<span class="kpinv-pill ' + (lunas ? 'l' : 's') + '">' + (lunas ? 'LUNAS' : 'SISA ' + rpSp(sisa)) + '</span>' +
+      return '<div class="kpinv-hi"><div class="m"><b>' + esc(v.cust) + '</b><small>' + esc(v.no) + ' · ' + rpSp(v.total || 0) + (!lunas && (v.dp || 0) > 0 ? ' · sisa ' + rpSp(sisa) : '') + (lk ? ' · 🔒 terkunci' : '') + '</small></div>' +
+        '<span class="kpinv-pill ' + (lunas ? 'l' : 's') + '">' + (lunas ? 'LUNAS' : 'BELUM LUNAS') + '</span>' +
         (lk ? '<button type="button" data-view="' + esc(v.no) + '">Lihat</button>' : '<button type="button" data-open="' + esc(v.no) + '">Edit</button>') +
         (!lunas ? '<button type="button" data-lunas="' + esc(v.no) + '" data-amt="' + sisa + '">Lunasi</button>' : '') + '</div>';
     }).join('') + (F2.length > L.length ? '<button type="button" class="kpinv-add" id="kpinv-more" style="margin-top:8px">Tampilkan lebih banyak (' + (F2.length - L.length) + ')</button>' : '') +
