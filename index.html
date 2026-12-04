@@ -5668,6 +5668,128 @@
 })();
 </script>
   <script>
+/* Warna kartu rekening/dompet: dipilih saat buat akun & bisa diubah di Setup Database (uji coba khusus akun pemilik) */
+(function () {
+  'use strict';
+  var COLORS = ['#f97316', '#ef4444', '#f43f5e', '#ec4899', '#a855f7', '#8b5cf6', '#6366f1', '#3b82f6', '#0ea5e9', '#06b6d4', '#14b8a6', '#10b981', '#22c55e', '#84cc16', '#eab308', '#d97706', '#78716c', '#334155'];
+  function isOwner() { try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
+  function gd() { return window.globalData || (typeof globalData !== 'undefined' ? globalData : null); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function defColor(acc) {
+    var g = gd(), i = g && g.accounts ? g.accounts.indexOf(acc) : 0;
+    var W = (typeof WALLET_COLORS !== 'undefined' && WALLET_COLORS) || COLORS;
+    return W[(i < 0 ? 0 : i) % W.length];
+  }
+  function getColor(acc) { var g = gd(), d = g && g.accountDetails && g.accountDetails[acc]; return (d && d.color) || defColor(acc); }
+  function setColor(acc, col) {
+    var g = gd(); if (!g) return;
+    if (!g.accountDetails) g.accountDetails = {};
+    if (!g.accountDetails[acc]) g.accountDetails[acc] = { bankName: acc, accNo: '-', owner: '-' };
+    g.accountDetails[acc].color = col;
+    try { saveStorageData(); } catch (e) {}
+    try { renderDashboard(); } catch (e) {}
+  }
+  function css() {
+    if (document.getElementById('kpac-css')) return;
+    var s = document.createElement('style'); s.id = 'kpac-css';
+    s.textContent = [
+      '.kpac-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px}',
+      '.kpac-lbl{font-size:10px;font-weight:700;text-transform:uppercase;color:#6b7280;margin-right:2px}',
+      '.kpac-sw{width:24px;height:24px;border-radius:50%;border:2px solid transparent;box-shadow:0 0 0 1px rgba(0,0,0,.08);cursor:pointer;padding:0;position:relative}',
+      '.kpac-sw.on{border-color:#fff;box-shadow:0 0 0 2px var(--c)}',
+      '.kpac-sw.on::after{content:"";position:absolute;left:7px;top:4px;width:6px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}',
+      '.kpac-custom{width:24px;height:24px;border-radius:50%;overflow:hidden;position:relative;background:conic-gradient(#ef4444,#eab308,#22c55e,#06b6d4,#6366f1,#ec4899,#ef4444);box-shadow:0 0 0 1px rgba(0,0,0,.08)}',
+      '.kpac-custom input{position:absolute;inset:-6px;width:40px;height:40px;opacity:0;cursor:pointer}',
+      '.kpac-prev{height:46px;border-radius:14px;margin:4px 0 14px;display:flex;align-items:center;padding:0 14px;color:#fff;font-weight:800;font-size:14px}',
+      '.kpac-ov{position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.5);display:flex;align-items:flex-end;justify-content:center}',
+      '.kpac-sheet{background:#fff;width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:18px 18px 22px;font-family:inherit}',
+      'html.dark .kpac-sheet{background:#0f172a;color:#e2e8f0}',
+      '.kpac-sheet h3{font-size:16px;font-weight:800;margin:0 0 2px}',
+      '.kpac-sheet p{font-size:12px;color:#64748b;margin:0 0 10px}',
+      '.kpac-sheet .kpac-row{gap:10px}',
+      '.kpac-sheet .kpac-sw,.kpac-sheet .kpac-custom{width:34px;height:34px}',
+      '.kpac-sheet .kpac-sw.on::after{left:11px;top:7px;width:8px;height:14px}',
+      '.kpac-btns{display:flex;gap:8px;margin-top:16px}',
+      '.kpac-btns button{flex:1;padding:11px;border-radius:12px;font-weight:800;font-size:14px}',
+      '.kpac-skip{background:#f1f5f9;color:#334155}',
+      'html.dark .kpac-skip{background:#1e293b;color:#cbd5e1}',
+      '.kpac-ok{color:#fff}'
+    ].join('\n');
+    document.head.appendChild(s);
+  }
+  function grad(c) { return 'linear-gradient(135deg,color-mix(in srgb,' + c + ' 88%,#000),color-mix(in srgb,' + c + ' 72%,#fff))'; }
+  function swatches(cur) {
+    var h = COLORS.map(function (c) { return '<button type="button" class="kpac-sw' + (c.toLowerCase() === String(cur).toLowerCase() ? ' on' : '') + '" style="background:' + c + ';--c:' + c + '" data-c="' + c + '" aria-label="Warna ' + c + '"></button>'; }).join('');
+    var custom = COLORS.map(function (c) { return c.toLowerCase(); }).indexOf(String(cur).toLowerCase()) < 0;
+    return h + '<label class="kpac-custom" title="Warna lain"' + (custom ? ' style="box-shadow:0 0 0 2px ' + cur + '"' : '') + '><input type="color" value="' + (/^#[0-9a-f]{6}$/i.test(cur) ? cur : '#3b82f6') + '"></label>';
+  }
+
+  /* Baris pilihan warna di setiap akun pada Setup Database */
+  function decorate() {
+    var box = document.getElementById('setup-account-list');
+    if (!box || !isOwner()) return;
+    var g = gd(); if (!g || !g.accounts) return;
+    css();
+    Array.prototype.forEach.call(box.children, function (card, idx) {
+      var acc = g.accounts[idx]; if (!acc || card.querySelector('.kpac-row')) return;
+      var row = document.createElement('div'); row.className = 'kpac-row';
+      row.innerHTML = '<span class="kpac-lbl">Warna kartu</span>' + swatches(getColor(acc));
+      row.addEventListener('click', function (e) {
+        var b = e.target.closest('.kpac-sw'); if (!b) return;
+        setColor(acc, b.getAttribute('data-c')); row.innerHTML = '<span class="kpac-lbl">Warna kartu</span>' + swatches(getColor(acc));
+      });
+      row.addEventListener('change', function (e) {
+        if (e.target.type !== 'color') return;
+        setColor(acc, e.target.value); row.innerHTML = '<span class="kpac-lbl">Warna kartu</span>' + swatches(getColor(acc));
+      });
+      card.appendChild(row);
+    });
+  }
+
+  /* Pilih warna saat membuat akun baru */
+  function pickSheet(acc) {
+    css();
+    var cur = getColor(acc);
+    var ov = document.createElement('div'); ov.className = 'kpac-ov';
+    ov.innerHTML = '<div class="kpac-sheet" role="dialog" aria-label="Pilih warna kartu">'
+      + '<h3>Pilih warna kartu</h3><p>Untuk ' + esc(acc) + '. Bisa diubah lagi kapan saja di Setup Database.</p>'
+      + '<div class="kpac-prev">' + esc(acc) + '</div><div class="kpac-row"></div>'
+      + '<div class="kpac-btns"><button type="button" class="kpac-skip">Nanti saja</button><button type="button" class="kpac-ok">Simpan</button></div></div>';
+    document.body.appendChild(ov);
+    var row = ov.querySelector('.kpac-row'), prev = ov.querySelector('.kpac-prev'), ok = ov.querySelector('.kpac-ok');
+    function paint() { row.innerHTML = swatches(cur); prev.style.background = grad(cur); ok.style.background = cur; }
+    paint();
+    row.addEventListener('click', function (e) { var b = e.target.closest('.kpac-sw'); if (b) { cur = b.getAttribute('data-c'); paint(); } });
+    row.addEventListener('change', function (e) { if (e.target.type === 'color') { cur = e.target.value; paint(); } });
+    ov.querySelector('.kpac-skip').onclick = function () { ov.remove(); };
+    ok.onclick = function () { ov.remove(); setColor(acc, cur); try { renderSetupView(); } catch (e) {} decorate(); };
+  }
+  function wrapAdd() {
+    var f = window.addAccountItem; if (typeof f !== 'function' || f.__kpac) return;
+    var w = async function () {
+      var g = gd(), before = g && g.accounts ? g.accounts.slice() : [];
+      var r = await f.apply(this, arguments);
+      try {
+        var after = (gd() && gd().accounts) || [];
+        var added = after.filter(function (a) { return before.indexOf(a) < 0; });
+        if (added.length && isOwner()) pickSheet(added[added.length - 1]);
+      } catch (e) {}
+      return r;
+    };
+    for (var k in f) w[k] = f[k]; w.__kpac = true; window.addAccountItem = w;
+  }
+  function start() {
+    wrapAdd();
+    var box = document.getElementById('setup-account-list');
+    if (box && !box.__kpac) { box.__kpac = true; new MutationObserver(function () { decorate(); }).observe(box, { childList: true }); }
+    decorate();
+  }
+  window.kpAccColor = { get: getColor, set: setColor, pick: pickSheet };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 900); }); else setTimeout(start, 900);
+  setTimeout(start, 2000);
+})();
+  </script>
+  <script>
 /* Kontrol Keuanganku: pengganti tampilan bawaan browser (drop down, kalender, centang, penggeser, unggah file) */
 (function () {
   if (window.__kpui) return;
@@ -18880,7 +19002,7 @@ function formatReadableSheets(ss, parsed) {
       }
 
       accounts.forEach((acc, idx) => {
-        let color = WALLET_COLORS[idx % WALLET_COLORS.length];
+        let color = (globalData.accountDetails && globalData.accountDetails[acc] && globalData.accountDetails[acc].color) || WALLET_COLORS[idx % WALLET_COLORS.length];
         let grad = ctx.createLinearGradient(0, 0, 0, 320);
         grad.addColorStop(0, hexToRgba(color, 0.40));
         grad.addColorStop(0.5, hexToRgba(color, 0.14));
@@ -19966,7 +20088,7 @@ function formatReadableSheets(ss, parsed) {
           let bal = globalData.currentBalances[acc] || 0; 
           totalBank += bal; 
           
-          let color = WALLET_COLORS[idx % WALLET_COLORS.length];
+          let color = (globalData.accountDetails && globalData.accountDetails[acc] && globalData.accountDetails[acc].color) || WALLET_COLORS[idx % WALLET_COLORS.length];
           chartLabels.push(acc);
           chartData.push(bal > 0 ? bal : 0);
           chartColors.push(color);
