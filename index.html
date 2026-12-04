@@ -5672,6 +5672,31 @@
 (function () {
   'use strict';
   var COLORS = ['#f97316', '#ef4444', '#f43f5e', '#ec4899', '#a855f7', '#8b5cf6', '#6366f1', '#3b82f6', '#0ea5e9', '#06b6d4', '#14b8a6', '#10b981', '#22c55e', '#84cc16', '#eab308', '#d97706', '#78716c', '#334155'];
+  /* Warna branding bank & e-wallet Indonesia (mendekati warna resmi) */
+  var BANKS = [
+    ['BCA', '#0060AF', /\bbca\b|central asia/], ['BRI', '#00529C', /\bbri\b|rakyat indonesia/], ['Mandiri', '#003D79', /mandiri/],
+    ['BNI', '#F15A23', /\bbni\b|negara indonesia/], ['BSI', '#00A39D', /\bbsi\b|syariah indonesia/], ['BTN', '#005BAA', /\bbtn\b|tabungan negara/],
+    ['Muamalat', '#5C2D91', /muamalat/], ['CIMB Niaga', '#A6192E', /cimb/], ['Permata', '#008C45', /permata/],
+    ['Danamon', '#F37021', /danamon/], ['OCBC', '#E31E24', /ocbc/], ['Maybank', '#E3A600', /maybank/],
+    ['Bank Jago', '#F5A800', /\bjago\b/], ['SeaBank', '#FF5B00', /seabank|sea bank/], ['blu BCA', '#00AEEF', /\bblu\b/],
+    ['Jenius', '#00A4DE', /jenius/], ['bank bjb', '#005BAC', /\bbjb\b/],
+    ['GoPay', '#00AED6', /gopay|gojek/], ['OVO', '#4C3494', /\bovo\b/], ['DANA', '#108EE9', /^dana$|\bdana\b.*wallet|wallet.*\bdana\b/],
+    ['ShopeePay', '#EE4D2D', /shopee|spay/], ['LinkAja', '#E82529', /linkaja|link aja/], ['Tunai', '#16A34A', /tunai|\bcash\b|dompet fisik/]
+  ];
+  function matchBank(acc) {
+    var g = gd(), d = (g && g.accountDetails && g.accountDetails[acc]) || {};
+    var n = String(acc).trim().toLowerCase(), bn = String(d.bankName || '').trim().toLowerCase(), txt = n + ' | ' + bn;
+    for (var i = 0; i < BANKS.length; i++) {
+      var B = BANKS[i];
+      if (B[0] === 'DANA') { if (n === 'dana' || bn === 'dana' || /\bdana\b.*wallet|wallet.*\bdana\b/.test(txt)) return B; continue; }
+      if (B[2].test(txt)) return B;
+    }
+    return null;
+  }
+  function bankChips(cur, only) {
+    var list = only ? [only] : BANKS;
+    return list.map(function (b) { var on = b[1].toLowerCase() === String(cur).toLowerCase(); return '<button type="button" class="kpac-bk' + (on ? ' on' : '') + '" data-c="' + b[1] + '" style="--c:' + b[1] + '"><i></i>' + b[0] + (only ? ' (rekomendasi)' : '') + '</button>'; }).join('');
+  }
   function isOwner() { try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
   function gd() { return window.globalData || (typeof globalData !== 'undefined' ? globalData : null); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -5713,54 +5738,77 @@
       '.kpac-btns button{flex:1;padding:11px;border-radius:12px;font-weight:800;font-size:14px}',
       '.kpac-skip{background:#f1f5f9;color:#334155}',
       'html.dark .kpac-skip{background:#1e293b;color:#cbd5e1}',
-      '.kpac-ok{color:#fff}'
+      '.kpac-ok{color:#fff}',
+      '.kpac-bks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}',
+      '.kpac-bk{display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 6px;border-radius:999px;font-size:11px;font-weight:700;background:color-mix(in srgb,var(--c) 10%,transparent);color:inherit;border:1px solid color-mix(in srgb,var(--c) 35%,transparent)}',
+      '.kpac-bk i{width:14px;height:14px;border-radius:50%;background:var(--c);display:inline-block}',
+      '.kpac-bk.on{background:var(--c);color:#fff;border-color:var(--c)}',
+      '.kpac-bk.on i{box-shadow:0 0 0 2px #fff}',
+      '.kpac-more{font-size:11px;font-weight:800;color:#2563eb;padding:5px 4px;background:none;border:0}',
+      '.kpac-sub{font-size:10px;font-weight:700;text-transform:uppercase;color:#6b7280;margin:12px 0 0}',
+      '.kpac-sheet .kpac-bks{max-height:150px;overflow:auto}'
     ].join('\n');
     document.head.appendChild(s);
   }
   function grad(c) { return 'linear-gradient(135deg,color-mix(in srgb,' + c + ' 88%,#000),color-mix(in srgb,' + c + ' 72%,#fff))'; }
   function swatches(cur) {
     var h = COLORS.map(function (c) { return '<button type="button" class="kpac-sw' + (c.toLowerCase() === String(cur).toLowerCase() ? ' on' : '') + '" style="background:' + c + ';--c:' + c + '" data-c="' + c + '" aria-label="Warna ' + c + '"></button>'; }).join('');
-    var custom = COLORS.map(function (c) { return c.toLowerCase(); }).indexOf(String(cur).toLowerCase()) < 0;
+    var lc = String(cur).toLowerCase(), custom = COLORS.concat(BANKS.map(function (b) { return b[1]; })).map(function (c) { return c.toLowerCase(); }).indexOf(lc) < 0;
     return h + '<label class="kpac-custom" title="Warna lain"' + (custom ? ' style="box-shadow:0 0 0 2px ' + cur + '"' : '') + '><input type="color" value="' + (/^#[0-9a-f]{6}$/i.test(cur) ? cur : '#3b82f6') + '"></label>';
   }
 
   /* Baris pilihan warna di setiap akun pada Setup Database */
+  function bankBlock(acc, cur, open) {
+    var m = matchBank(acc), h = '';
+    if (m && !open) h += bankChips(cur, m);
+    if (open) h += bankChips(cur);
+    h += '<button type="button" class="kpac-more">' + (open ? 'Tutup warna bank' : 'Warna bank lainnya') + '</button>';
+    return '<div class="kpac-bks">' + h + '</div>';
+  }
+  /* Satu blok pilihan warna: palet + warna bank Indonesia */
+  function picker(el, acc, getCur, onPick, sheet) {
+    var open = !!sheet;
+    function paint() {
+      var cur = getCur();
+      el.innerHTML = (sheet ? '<div class="kpac-sub" style="margin-top:0">Warna bank & e-wallet</div>' + bankBlock(acc, cur, true).replace(/<button type="button" class="kpac-more">[^<]*<\/button>/, '') + '<div class="kpac-sub">Warna lain</div>' : '')
+        + '<div class="kpac-row">' + (sheet ? '' : '<span class="kpac-lbl">Warna kartu</span>') + swatches(cur) + '</div>'
+        + (sheet ? '' : bankBlock(acc, cur, open));
+    }
+    el.addEventListener('click', function (e) {
+      if (e.target.closest('.kpac-more')) { open = !open; paint(); return; }
+      var b = e.target.closest('.kpac-sw,.kpac-bk'); if (!b) return;
+      onPick(b.getAttribute('data-c')); paint();
+    });
+    el.addEventListener('change', function (e) { if (e.target.type === 'color') { onPick(e.target.value); paint(); } });
+    paint();
+  }
   function decorate() {
     var box = document.getElementById('setup-account-list');
     if (!box || !isOwner()) return;
     var g = gd(); if (!g || !g.accounts) return;
     css();
     Array.prototype.forEach.call(box.children, function (card, idx) {
-      var acc = g.accounts[idx]; if (!acc || card.querySelector('.kpac-row')) return;
-      var row = document.createElement('div'); row.className = 'kpac-row';
-      row.innerHTML = '<span class="kpac-lbl">Warna kartu</span>' + swatches(getColor(acc));
-      row.addEventListener('click', function (e) {
-        var b = e.target.closest('.kpac-sw'); if (!b) return;
-        setColor(acc, b.getAttribute('data-c')); row.innerHTML = '<span class="kpac-lbl">Warna kartu</span>' + swatches(getColor(acc));
-      });
-      row.addEventListener('change', function (e) {
-        if (e.target.type !== 'color') return;
-        setColor(acc, e.target.value); row.innerHTML = '<span class="kpac-lbl">Warna kartu</span>' + swatches(getColor(acc));
-      });
-      card.appendChild(row);
+      var acc = g.accounts[idx]; if (!acc || card.querySelector('.kpac-wrap')) return;
+      var wrap = document.createElement('div'); wrap.className = 'kpac-wrap';
+      card.appendChild(wrap);
+      picker(wrap, acc, function () { return getColor(acc); }, function (c) { setColor(acc, c); });
     });
   }
 
-  /* Pilih warna saat membuat akun baru */
+  /* Pilih warna saat membuat akun baru (otomatis menyarankan warna bank bila namanya dikenali) */
   function pickSheet(acc) {
     css();
-    var cur = getColor(acc);
+    var m = matchBank(acc), cur = m ? m[1] : getColor(acc);
     var ov = document.createElement('div'); ov.className = 'kpac-ov';
     ov.innerHTML = '<div class="kpac-sheet" role="dialog" aria-label="Pilih warna kartu">'
-      + '<h3>Pilih warna kartu</h3><p>Untuk ' + esc(acc) + '. Bisa diubah lagi kapan saja di Setup Database.</p>'
-      + '<div class="kpac-prev">' + esc(acc) + '</div><div class="kpac-row"></div>'
+      + '<h3>Pilih warna kartu</h3><p>Untuk ' + esc(acc) + (m ? '. Disarankan warna ' + esc(m[0]) + '.' : '.') + ' Bisa diubah lagi di Setup Database.</p>'
+      + '<div class="kpac-prev">' + esc(acc) + '</div><div class="kpac-pk"></div>'
       + '<div class="kpac-btns"><button type="button" class="kpac-skip">Nanti saja</button><button type="button" class="kpac-ok">Simpan</button></div></div>';
     document.body.appendChild(ov);
-    var row = ov.querySelector('.kpac-row'), prev = ov.querySelector('.kpac-prev'), ok = ov.querySelector('.kpac-ok');
-    function paint() { row.innerHTML = swatches(cur); prev.style.background = grad(cur); ok.style.background = cur; }
-    paint();
-    row.addEventListener('click', function (e) { var b = e.target.closest('.kpac-sw'); if (b) { cur = b.getAttribute('data-c'); paint(); } });
-    row.addEventListener('change', function (e) { if (e.target.type === 'color') { cur = e.target.value; paint(); } });
+    var prev = ov.querySelector('.kpac-prev'), ok = ov.querySelector('.kpac-ok');
+    function tint() { prev.style.background = grad(cur); ok.style.background = cur; }
+    picker(ov.querySelector('.kpac-pk'), acc, function () { return cur; }, function (c) { cur = c; tint(); }, true);
+    tint();
     ov.querySelector('.kpac-skip').onclick = function () { ov.remove(); };
     ok.onclick = function () { ov.remove(); setColor(acc, cur); try { renderSetupView(); } catch (e) {} decorate(); };
   }
@@ -5784,7 +5832,7 @@
     if (box && !box.__kpac) { box.__kpac = true; new MutationObserver(function () { decorate(); }).observe(box, { childList: true }); }
     decorate();
   }
-  window.kpAccColor = { get: getColor, set: setColor, pick: pickSheet };
+  window.kpAccColor = { get: getColor, set: setColor, pick: pickSheet, match: matchBank };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 900); }); else setTimeout(start, 900);
   setTimeout(start, 2000);
 })();
