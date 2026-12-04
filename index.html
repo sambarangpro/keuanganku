@@ -5133,6 +5133,220 @@
 })();
 </script>
   <script>
+/* Deposit / Titipan Pelanggan: uang masuk yang belum menjadi hak kita (mis. DP pesanan yang belum dikerjakan).
+   - "Deposit Masuk" di form transaksi: saldo rekening bertambah, TIDAK dihitung pemasukan.
+   - Panel Deposit: "Pakai" (jadi pemasukan, saldo tetap) atau "Kembalikan" (saldo berkurang, bukan pengeluaran).
+   - Kartu rekening menampilkan "termasuk titipan Rp X". */
+(function () {
+  'use strict';
+  var CF_IN = 'Deposit Masuk', CF_BACK = 'Deposit Dikembalikan', NEW = '__kpdep_new__';
+  function $(id) { return document.getElementById(id); }
+  function G() { try { return globalData; } catch (e) { return null; } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function money(n) { try { if (typeof formatRp === 'function') return formatRp(n); } catch (e) {} return 'Rp ' + Math.round(n).toLocaleString('id-ID'); }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function NA(v) { return !v || v === '- not applicable -'; }
+
+  /* ---------- hitung saldo titipan per pelanggan & per rekening ---------- */
+  function calc() {
+    var g = G(), cust = {}, acc = {};
+    ((g && g.recentHistory) || []).forEach(function (t) {
+      if (!t) return; var a = Number(t.amount) || 0;
+      if (t.cashflow === CF_IN && !NA(t.category)) {
+        var c = cust[t.category] || (cust[t.category] = { name: t.category, in: 0, used: 0, back: 0, acc: {}, last: 0 });
+        c.in += a; if (!NA(t.keAcc)) { c.acc[t.keAcc] = (c.acc[t.keAcc] || 0) + a; acc[t.keAcc] = (acc[t.keAcc] || 0) + a; }
+        c.last = Math.max(c.last, t.createdAt || 0);
+      }
+    });
+    ((g && g.recentHistory) || []).forEach(function (t) {
+      if (!t || !t.depositOf || !cust[t.depositOf]) return; var a = Number(t.amount) || 0, c = cust[t.depositOf];
+      var from = t.cashflow === CF_BACK ? t.dariAcc : t.depositAcc;
+      if (t.cashflow === CF_BACK) c.back += a; else c.used += a;
+      if (!NA(from)) { c.acc[from] = (c.acc[from] || 0) - a; acc[from] = (acc[from] || 0) - a; }
+    });
+    Object.keys(cust).forEach(function (k) { var c = cust[k]; c.bal = Math.max(0, c.in - c.used - c.back); });
+    Object.keys(acc).forEach(function (k) { if (acc[k] < 0.5) delete acc[k]; });
+    return { cust: cust, acc: acc };
+  }
+  function names() {
+    var g = G(), s = {}; ((g && g.depositCustomers) || []).forEach(function (n) { s[n] = 1; });
+    Object.keys(calc().cust).forEach(function (n) { s[n] = 1; });
+    return Object.keys(s).sort(function (a, b) { return a.localeCompare(b); });
+  }
+
+  /* ---------- form transaksi ---------- */
+  function addOption() {
+    var cf = $('tx-cashflow'); if (!cf || cf.querySelector('option[value="' + CF_IN + '"]')) return;
+    var o = document.createElement('option'); o.value = CF_IN; o.textContent = 'Deposit / Titipan Pelanggan (Masuk)';
+    var ref = cf.querySelector('option[value="Transfer"]'); cf.insertBefore(o, ref || null);
+  }
+  function fillCustomers(sel, pick) {
+    var L = names();
+    sel.innerHTML = '<option value="- not applicable -">- pilih pelanggan -</option>' + L.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('') + '<option value="' + NEW + '">+ Pelanggan baru…</option>';
+    if (pick) sel.value = pick;
+  }
+  function wrapCashflow() {
+    var f = window.applyCashflowLogic; if (typeof f !== 'function' || f.__kpdep) return;
+    var w = function () {
+      var r = f.apply(this, arguments);
+      try {
+        var cf = $('tx-cashflow');
+        if (cf && cf.value === CF_IN) {
+          var cat = $('tx-category'), dari = $('tx-dari'), ke = $('tx-ke'), g = G();
+          cat.disabled = false; fillCustomers(cat);
+          dari.innerHTML = '<option value="- not applicable -" selected>- not applicable -</option>'; dari.disabled = true;
+          ke.disabled = false; ke.innerHTML = ((g && g.accounts) || []).map(function (a) { return '<option value="' + esc(a) + '">' + esc(a) + '</option>'; }).join('');
+          try { if (typeof applyPreferredTxAccount === 'function') applyPreferredTxAccount(); } catch (e) {}
+          var hint = cf.parentNode && cf.parentNode.parentNode && cf.parentNode.parentNode.querySelector('.kptx-hint,.kptx-desc');
+          if (hint) hint.textContent = 'Uang titipan / DP pelanggan yang belum menjadi hak Anda. Saldo rekening bertambah, tapi tidak dihitung pemasukan.';
+          try { if (typeof kpUiRefresh === 'function') kpUiRefresh(); } catch (e) {}
+        }
+      } catch (e) { console.warn('kpdeposit', e); }
+      return r;
+    };
+    for (var k in f) w[k] = f[k]; w.__kpdep = true; window.applyCashflowLogic = w;
+  }
+  function onCatChange(e) {
+    var s = e.target; if (s.id !== 'tx-category' || s.value !== NEW) return;
+    (async function () {
+      var res = null;
+      try { res = await kpForm({ title: 'Pelanggan baru (deposit)', icon: 'person_add', fields: [{ key: 'name', label: 'Nama pelanggan', required: true, placeholder: 'Contoh: SMP IT UBZ' }] }); } catch (x) {}
+      var g = G();
+      if (res && res.name && g) {
+        if (!Array.isArray(g.depositCustomers)) g.depositCustomers = [];
+        if (g.depositCustomers.indexOf(res.name) < 0) g.depositCustomers.push(res.name);
+        fillCustomers(s, res.name);
+      } else s.value = '- not applicable -';
+      try { if (typeof kpUiRefresh === 'function') kpUiRefresh(); } catch (x) {}
+    })();
+  }
+
+  /* ---------- panel deposit di halaman Transaksi ---------- */
+  function css() {
+    if ($('kpdep-css')) return;
+    var s = document.createElement('style'); s.id = 'kpdep-css';
+    s.textContent = [
+      '#kpdep{margin:0 0 16px;border:1px solid #fde68a;background:#fffbeb;border-radius:18px;padding:14px 16px}',
+      'html.dark #kpdep{background:rgba(217,119,6,.08);border-color:rgba(251,191,36,.3)}',
+      '#kpdep .hd{display:flex;align-items:center;gap:10px;cursor:pointer}',
+      '#kpdep .hd .ic{width:38px;height:38px;border-radius:12px;background:#f59e0b;color:#fff;display:grid;place-items:center;flex:none}',
+      '#kpdep .hd b{display:block;font-size:13.5px;color:#78350f}html.dark #kpdep .hd b{color:#fde68a}',
+      '#kpdep .hd small{display:block;font-size:11.5px;color:#92400e}html.dark #kpdep .hd small{color:#fcd34d}',
+      '#kpdep .hd .tot{margin-left:auto;font-weight:900;font-size:15px;color:#b45309;white-space:nowrap}',
+      '#kpdep .bd{display:none;margin-top:10px}#kpdep.open .bd{display:block}',
+      '#kpdep .it{background:#fff;border:1px solid #fde68a;border-radius:14px;padding:11px 12px;margin-top:8px}',
+      'html.dark #kpdep .it{background:#0f172a;border-color:rgba(251,191,36,.25)}',
+      '#kpdep .it .r{display:flex;justify-content:space-between;gap:8px;align-items:baseline}',
+      '#kpdep .it .r b{font-size:13px}#kpdep .it .r strong{font-size:14px;color:#b45309}',
+      '#kpdep .it small{display:block;font-size:11px;color:#64748b;margin-top:2px}',
+      '#kpdep .it .ac{display:flex;gap:6px;margin-top:9px}',
+      '#kpdep .it .ac button{flex:1;padding:8px 6px;border-radius:10px;border:1px solid #e2e8f0;background:transparent;font-weight:800;font-size:11.5px;cursor:pointer;color:inherit}',
+      '#kpdep .it .ac .use{background:#059669;border-color:#059669;color:#fff}',
+      '#kpdep .note{font-size:11px;color:#92400e;margin-top:10px;line-height:1.5}html.dark #kpdep .note{color:#fcd34d}',
+      '.kpdep-acc{margin:-4px 0 0;font-size:11px;font-weight:700;color:#b45309;display:flex;align-items:center;gap:4px}',
+      'html.dark .kpdep-acc{color:#fbbf24}.kpdep-acc .material-symbols-outlined{font-size:14px}'
+    ].join('');
+    document.head.appendChild(s);
+  }
+  var open = false;
+  function panel() {
+    var form = $('tx-form'); if (!form) return;
+    css();
+    var p = $('kpdep');
+    var d = calc(), act = Object.keys(d.cust).map(function (k) { return d.cust[k]; }).filter(function (c) { return c.bal > 0.5; }).sort(function (a, b) { return b.last - a.last; });
+    if (!act.length) { if (p) p.remove(); return; }
+    if (!p) { p = document.createElement('div'); p.id = 'kpdep'; form.parentNode.insertBefore(p, form); p.addEventListener('click', onPanel); }
+    var tot = act.reduce(function (a, c) { return a + c.bal; }, 0);
+    p.classList.toggle('open', open);
+    p.innerHTML = '<div class="hd" data-tog="1"><div class="ic"><span class="material-symbols-outlined">savings</span></div><div><b>Deposit / titipan pelanggan</b><small>' + act.length + ' pelanggan · uang ini belum menjadi hak Anda</small></div><span class="tot">' + money(tot) + '</span></div>' +
+      '<div class="bd">' + act.map(function (c) {
+        var accs = Object.keys(c.acc).filter(function (a) { return c.acc[a] > 0.5; });
+        return '<div class="it"><div class="r"><b>' + esc(c.name) + '</b><strong>' + money(c.bal) + '</strong></div>' +
+          '<small>Masuk ' + money(c.in) + (c.used ? ' · dipakai ' + money(c.used) : '') + (c.back ? ' · dikembalikan ' + money(c.back) : '') + (accs.length ? ' · di ' + esc(accs.join(', ')) : '') + '</small>' +
+          '<div class="ac"><button type="button" class="use" data-use="' + esc(c.name) + '">Pakai (jadi pemasukan)</button><button type="button" data-back="' + esc(c.name) + '">Kembalikan</button></div></div>';
+      }).join('') + '<p class="note">Catat titipan baru lewat form di bawah: Tipe Cashflow → <b>Deposit / Titipan Pelanggan (Masuk)</b>. Saat pesanan dikerjakan, ketuk <b>Pakai</b> agar tercatat sebagai pemasukan. Bila batal, ketuk <b>Kembalikan</b>.</p></div>';
+  }
+  function txBase(date) {
+    return { id: typeof newTxId === 'function' ? newTxId() : 'tx-' + Date.now(), createdAt: Date.now(), dateTime: typeof formatFullDateTime === 'function' ? formatFullDateTime(date) : date, rawDate: date };
+  }
+  function commit(tx, moveBalance) {
+    var g = G(); if (!g) return;
+    if (!Array.isArray(g.recentHistory)) g.recentHistory = [];
+    if (moveBalance) { try { applyTxBalanceEffect(g, tx, 1); } catch (e) {} }
+    g.recentHistory.unshift(tx);
+    try { saveStorageData(); } catch (e) {}
+    try { renderDashboard(); } catch (e) {}
+    try { renderHistoryTable(); } catch (e) {}
+    refresh();
+  }
+  async function onPanel(e) {
+    var t = e.target.closest('[data-tog],[data-use],[data-back]'); if (!t) return;
+    if (t.dataset.tog) { open = !open; $('kpdep').classList.toggle('open', open); return; }
+    var d = calc(), g = G();
+    if (t.dataset.use) {
+      var c = d.cust[t.dataset.use]; if (!c) return;
+      var inc = (g.incomes || []).slice(); if (!inc.length) inc = ['Lainnya'];
+      var res = await kpForm({ title: 'Pakai deposit: ' + c.name, icon: 'task_alt', msg: 'Titipan ini dicatat sebagai pemasukan. Saldo rekening tidak berubah karena uangnya sudah masuk saat deposit dicatat.', ok: 'Catat pemasukan',
+        fields: [{ key: 'amt', label: 'Jumlah dipakai (sisa ' + money(c.bal) + ')', type: 'money', required: true, value: Math.round(c.bal).toLocaleString('id-ID') },
+                 { key: 'cat', label: 'Kategori pemasukan', type: 'select', options: inc, value: inc.filter(function (x) { return /usaha|jual|bisnis|sablon|konveksi/i.test(x); })[0] || inc[0] },
+                 { key: 'date', label: 'Tanggal', type: 'date', value: today() }],
+        validate: function (v) { var a = (typeof kpParseNum === 'function' ? kpParseNum(v.amt) : parseFloat(String(v.amt).replace(/\./g, ''))) || 0; return a <= 0 ? 'Isi jumlahnya.' : a > c.bal + 0.5 ? 'Melebihi sisa titipan.' : ''; } });
+      if (!res) return;
+      var amt = (typeof kpParseNum === 'function' ? kpParseNum(res.amt) : parseFloat(String(res.amt).replace(/\./g, ''))) || 0;
+      var acc = Object.keys(c.acc).filter(function (a) { return c.acc[a] > 0.5; })[0] || '- not applicable -';
+      var tx = txBase(res.date || today());
+      tx.name = 'Deposit dipakai - ' + c.name; tx.amount = amt; tx.cashflow = 'Income'; tx.category = res.cat;
+      tx.dariAcc = '- not applicable -'; tx.keAcc = '- not applicable -'; tx.depositOf = c.name; tx.depositAcc = acc;
+      commit(tx, false);
+      try { kpAlert('Tercatat sebagai pemasukan ' + money(amt) + ' (' + res.cat + ').'); } catch (x) {}
+    } else if (t.dataset.back) {
+      var c2 = d.cust[t.dataset.back]; if (!c2) return;
+      var accs = Object.keys(c2.acc).filter(function (a) { return c2.acc[a] > 0.5; }), all = (g.accounts || []).slice();
+      var res2 = await kpForm({ title: 'Kembalikan deposit: ' + c2.name, icon: 'undo', msg: 'Uang dikembalikan ke pelanggan. Saldo rekening berkurang, tapi tidak dihitung pengeluaran.', ok: 'Catat pengembalian',
+        fields: [{ key: 'amt', label: 'Jumlah dikembalikan (sisa ' + money(c2.bal) + ')', type: 'money', required: true, value: Math.round(c2.bal).toLocaleString('id-ID') },
+                 { key: 'acc', label: 'Dari rekening', type: 'select', options: all, value: accs[0] || all[0] },
+                 { key: 'date', label: 'Tanggal', type: 'date', value: today() }],
+        validate: function (v) { var a = (typeof kpParseNum === 'function' ? kpParseNum(v.amt) : parseFloat(String(v.amt).replace(/\./g, ''))) || 0; return a <= 0 ? 'Isi jumlahnya.' : a > c2.bal + 0.5 ? 'Melebihi sisa titipan.' : ''; } });
+      if (!res2) return;
+      var amt2 = (typeof kpParseNum === 'function' ? kpParseNum(res2.amt) : parseFloat(String(res2.amt).replace(/\./g, ''))) || 0;
+      var tx2 = txBase(res2.date || today());
+      tx2.name = 'Deposit dikembalikan - ' + c2.name; tx2.amount = amt2; tx2.cashflow = CF_BACK; tx2.category = c2.name;
+      tx2.dariAcc = res2.acc; tx2.keAcc = '- not applicable -'; tx2.depositOf = c2.name;
+      commit(tx2, true);
+      try { kpAlert('Pengembalian ' + money(amt2) + ' tercatat.'); } catch (x) {}
+    }
+  }
+
+  /* ---------- tanda titipan di kartu rekening ---------- */
+  function markCards() {
+    var held = calc().acc;
+    document.querySelectorAll('.acc-card').forEach(function (card) {
+      var nm = card.querySelector('.acc-card-name'), old = card.querySelector('.kpdep-acc'); if (old) old.remove();
+      if (!nm) return; var a = nm.textContent.trim(), v = held[a];
+      if (!v) return;
+      var bal = card.querySelector('.acc-card-balance'), p = document.createElement('p');
+      p.className = 'kpdep-acc'; p.innerHTML = '<span class="material-symbols-outlined">lock_clock</span>termasuk titipan ' + money(v);
+      if (bal && bal.nextSibling) bal.parentNode.insertBefore(p, bal.nextSibling); else card.appendChild(p);
+    });
+  }
+  function refresh() { try { panel(); } catch (e) {} try { markCards(); } catch (e) {} }
+  function wrapRender(name) {
+    var f = window[name]; if (typeof f !== 'function' || f.__kpdep) return;
+    var w = function () { var r = f.apply(this, arguments); setTimeout(refresh, 0); return r; };
+    for (var k in f) w[k] = f[k]; w.__kpdep = true; window[name] = w;
+  }
+  window.kpDeposit = { calc: calc, refresh: refresh };
+  function start() {
+    try { addOption(); wrapCashflow(); wrapRender('renderDashboard'); wrapRender('renderHistoryTable'); wrapRender('toggleBalanceMask');
+      var cat = $('tx-category'); if (cat && !cat.__kpdep) { cat.addEventListener('change', onCatChange); cat.__kpdep = 1; }
+      refresh(); } catch (e) { console.warn('kpdeposit', e); }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 700); });
+  else setTimeout(start, 700);
+  window.addEventListener('load', function () { setTimeout(start, 1000); });
+})();
+</script>
+  <script>
 /* Kontrol Keuanganku: pengganti tampilan bawaan browser (drop down, kalender, centang, penggeser, unggah file) */
 (function () {
   if (window.__kpui) return;
