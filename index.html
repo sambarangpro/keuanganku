@@ -4048,7 +4048,7 @@
     var head = [p.title, p.color].filter(Boolean).join(' – ');
     return (head ? head + '\n' : '') + 'Total: ' + p.items.length + ' pcs\n' + G2.map(function (x) { return x.size + ' = ' + x.names.length + ' pcs (' + x.names.join(', ') + ')'; }).join('\n');
   }
-  function pasteDialog(mode) {
+  function pasteDialog(mode, onUse) {
     var old = $('kpol-ov'); if (old) old.remove();
     var ov = document.createElement('div'); ov.id = 'kpol-ov';
     ov.innerHTML = '<div class="sh" role="dialog" aria-modal="true"><h4>Tempel list pesanan</h4><p class="s">Salin list dari WhatsApp customer lalu tempel di sini. Ukuran dikelompokkan otomatis.</p>' +
@@ -4074,7 +4074,7 @@
         try { navigator.clipboard.writeText(txt).then(function () { try { kpAlert('Rekap disalin. Tinggal tempel di WhatsApp / catatan produksi.'); } catch (x) {} }); } catch (x) { window.prompt('Salin rekap:', txt); }
         return;
       }
-      if (e.target.closest('[data-use]')) { applyOrder(mode, P, G2); ov.remove(); }
+      if (e.target.closest('[data-use]')) { ov.remove(); if (onUse) onUse(P, G2); else applyOrder(mode, P, G2); }
     });
   }
   function applyOrder(mode, P, G2) {
@@ -4247,7 +4247,7 @@
   }
 
   function mount() { css(); mountMode('vendor'); mountMode('mandiri'); }
-  window.kpItems = { get: get, set: set, parseList: parseList, groups: groups };
+  window.kpItems = { get: get, set: set, parseList: parseList, groups: groups, pasteDialog: function (cb) { css(); pasteDialog(null, cb); } };
 
   function start() { try { mount(); wrapCalc(); } catch (e) { console.warn('kpitems', e); } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 500); });
@@ -4687,6 +4687,21 @@
     t(stTxt, R - stw / 2, py2 + 138, F(800, 22), paid ? '#047857' : '#B91C1C', 'center');
     if (!paid && dp > 0) t('Total pesanan ' + rp(total), R - stw - 20, py2 + 138, F(700, 20), MUTE, 'right');
     var endY = py2 + 160;
+    if (d.showNames && d.order && d.order.length) {
+      var lx = P, lw = sx - P - 40, ly = sy + 20, nf = 19, maxY = 1250;
+      t('DAFTAR PEMESAN', lx, ly + 10, F(800, 18), T.grad[0]); ly += 40;
+      d.order.forEach(function (g) {
+        if (ly > maxY) return;
+        x.font = F(800, nf); var tag = g.size + ' (' + g.names.length + ')', tw = x.measureText(tag).width + 18;
+        x.fillStyle = SOFT; rr(lx, ly - nf - 2, tw, nf + 12, 8); x.fill();
+        t(tag, lx + 9, ly + 1, F(800, nf), INK);
+        x.font = F(400, nf); var words = g.names.join(', ').split(' '), line = '', lines = [], mw = lw - tw - 14;
+        words.forEach(function (w2) { var tt = line ? line + ' ' + w2 : w2; if (x.measureText(tt).width > mw && line) { lines.push(line); line = w2; } else line = tt; }); if (line) lines.push(line);
+        lines.forEach(function (l, j) { if (ly + j * 26 <= maxY) t(l, lx + tw + 12, ly + j * 26, F(400, nf), MUTE); });
+        ly += Math.max(1, lines.length) * 26 + 12;
+      });
+      endY = Math.max(endY, Math.min(ly, maxY + 20));
+    }
 
     // pembayaran + catatan (kiri bawah)
     var by = Math.max(endY + 60, 1290), bw = R - P;
@@ -4920,6 +4935,9 @@
       '.kpinv-backh .material-symbols-outlined{font-size:17px}',
       '.kpinv-curh{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;color:#fff;margin:4px 0 6px}',
       '.kpinv-curh .material-symbols-outlined{font-size:22px}.kpinv-curh b{font-size:14px}',
+      '.kpinv-paste{margin-top:8px;width:100%;padding:9px;border:0;border-radius:12px;background:#ea580c;color:#fff;font-weight:800;font-size:11.5px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}',
+      '.kpinv-paste .material-symbols-outlined{font-size:17px;pointer-events:none}',
+      '.kpinv-names{display:none;align-items:center;gap:8px;margin-top:8px;font-size:11.5px;font-weight:700;cursor:pointer}.kpinv-names.on{display:flex}.kpinv-names input{width:16px;height:16px;accent-color:#ea580c}.kpinv-names small{color:#64748b;font-weight:600}',
       '.kpinv-pill{font-size:9.5px;font-weight:900;padding:2px 6px;border-radius:999px}',
       '.kpinv-pill.l{background:#dcfce7;color:#15803d}.kpinv-pill.s{background:#ffedd5;color:#c2410c}'
     ].join('');
@@ -5009,6 +5027,8 @@
       '</div>' +
       '<div class="kpinv-s"><label class="kpinv-lbl">Daftar barang</label><div class="kpinv-head"><span>Nama</span><span>Qty</span><span>Harga satuan</span><span></span></div>' +
       '<div id="kpinv-rows"></div><button type="button" class="kpinv-add" id="kpinv-add">+ Tambah barang</button>' +
+      '<button type="button" class="kpinv-paste" id="kpinv-paste"><span class="material-symbols-outlined">content_paste</span> Tempel list pesanan dari customer</button>' +
+      '<label class="kpinv-names" id="kpinv-namesw"><input type="checkbox" id="kpinv-names" checked> Cantumkan daftar nama pemesan di invoice <small id="kpinv-names-n"></small></label>' +
       '<label class="kpinv-lbl">DP / uang muka (kosongkan bila tidak ada)</label><input class="kpinv-in" id="kpinv-dp" inputmode="numeric" placeholder="0">' +
       '<label class="kpinv-lbl">Status pembayaran</label><select class="kpinv-in" id="kpinv-status"><option value="belum">Belum lunas</option><option value="lunas">Lunas</option></select>' +
       '</div><div class="kpinv-sum" id="kpinv-sum"></div>' +
@@ -5046,7 +5066,30 @@
     return true;
   }
 
-  var noTouched = false, last = null;
+  var noTouched = false, last = null, order = null;
+  function paintNames() {
+    var w = $('kpinv-namesw'); if (!w) return;
+    w.classList.toggle('on', !!(order && order.length));
+    var n = order ? order.reduce(function (a, g) { return a + g.names.length; }, 0) : 0;
+    $('kpinv-names-n').textContent = n ? '(' + n + ' nama)' : '';
+  }
+  function useOrder(P, G2) {
+    var prev = {};
+    Array.prototype.forEach.call(document.querySelectorAll('#kpinv-rows .kpinv-row'), function (r) {
+      var n = r.querySelector('[data-k=n]').value, m = n.match(/\(([^)]+)\)\s*$/), p = r.querySelector('[data-k=p]').value;
+      if (m && p) prev[m[1].toUpperCase()] = num(p);
+    });
+    var head = [P.title, P.color].filter(Boolean).join(' – ');
+    var base = 'Kaos' + (head ? ' ' + head : '');
+    $('kpinv-rows').innerHTML = G2.map(function (g) { return rowHtml({ n: base + ' (' + g.size + ')', q: g.names.length, p: prev[g.size] || 0 }); }).join('');
+    if (!$('kpinv-cust').value.trim() && P.title) $('kpinv-cust').value = P.title;
+    order = G2.map(function (g) { return { size: g.size, names: g.names.slice() }; });
+    $('kpinv-names').checked = true; paintNames(); sum();
+    $('kpinv-prev').classList.remove('on');
+    var fe = Array.prototype.find.call(document.querySelectorAll('#kpinv-rows [data-k=p]'), function (i) { return !num(i.value); });
+    if (fe) setTimeout(function () { fe.focus(); }, 80);
+    try { kpAlert(P.items.length + ' pcs dikelompokkan jadi ' + G2.length + ' ukuran. Ubah nama barang bila bukan kaos, lalu isi harga per ukuran.'); } catch (x) {}
+  }
   function reset(d) {
     d = d || {};
     cur = d.tpl && TPL[d.tpl] ? d.tpl : cur; if ($('kpinv-tpl')) $('kpinv-tpl').value = cur;
@@ -5056,6 +5099,8 @@
     $('kpinv-rows').innerHTML = (d.items && d.items.length ? d.items : [{}]).map(rowHtml).join('');
     $('kpinv-dp').value = d.dp ? Math.round(d.dp).toLocaleString('id-ID') : '';
     $('kpinv-status').value = d.lunas ? 'lunas' : 'belum';
+    order = d.order && d.order.length ? JSON.parse(JSON.stringify(d.order)) : null;
+    if ($('kpinv-names')) $('kpinv-names').checked = d.showNames !== false; paintNames();
     $('kpinv-note').value = d.note != null ? d.note : tpl(cur).note;
     var K = d.k || {}, np = ''; try { np = localStorage.getItem('KP_KURIR_NOPOL') || 'DD 2138 XCR'; } catch (e) { np = 'DD 2138 XCR'; }
     $('kpik-time').value = K.time || ''; $('kpik-nopol').value = K.nopol != null ? K.nopol : np;
@@ -5078,7 +5123,7 @@
         k: { time: $('kpik-time').value, nopol: $('kpik-nopol').value.trim(), barang: $('kpik-barang').value.trim(), jumlah: $('kpik-jumlah').value.trim(), ket: $('kpik-ket').value.trim(), rute: rute, biaya: biaya, status: $('kpik-status').value } };
     }
     return { tpl: cur, cust: $('kpinv-cust').value.trim(), addr: $('kpinv-addr').value.trim(), date: $('kpinv-date').value || today(), no: $('kpinv-no').value.trim(),
-      items: items, dp: num($('kpinv-dp').value), note: $('kpinv-note').value, lunas: $('kpinv-status').value === 'lunas' };
+      items: items, dp: num($('kpinv-dp').value), note: $('kpinv-note').value, lunas: $('kpinv-status').value === 'lunas', order: order, showNames: !!($('kpinv-names') && $('kpinv-names').checked) };
   }
   function sum() {
     var d = read();
@@ -5111,7 +5156,7 @@
       $('kpinv-prev').classList.add('on');
       // simpan ke riwayat (nomor sama = diperbarui)
       var L = list(), i = L.findIndex(function (v) { return v.no === d.no && (v.tpl || 'zy') === d.tpl; });
-      var rec = { tpl: d.tpl, no: d.no, cust: d.cust, addr: d.addr, date: d.date, items: d.items, dp: r.dp, note: d.note, total: r.total, updatedAt: Date.now(), createdAt: i >= 0 ? bornAt(L[i]) : Date.now(), k: d.k, lunas: d.kind === 'kurir' ? d.k.status === 'lunas' : !!d.lunas, dpRecorded: i >= 0 ? !!L[i].dpRecorded : false };
+      var rec = { tpl: d.tpl, no: d.no, cust: d.cust, addr: d.addr, date: d.date, items: d.items, dp: r.dp, note: d.note, total: r.total, order: d.order || null, showNames: d.showNames, updatedAt: Date.now(), createdAt: i >= 0 ? bornAt(L[i]) : Date.now(), k: d.k, lunas: d.kind === 'kurir' ? d.k.status === 'lunas' : !!d.lunas, dpRecorded: i >= 0 ? !!L[i].dpRecorded : false };
       if (i >= 0) L[i] = rec; else L.unshift(rec);
       if (L.length > 2000) L.length = 2000;
       if (!silentOpen) editing = d.no;
@@ -5198,6 +5243,7 @@
     if (t.id === 'kpinv-add') { $('kpinv-rows').insertAdjacentHTML('beforeend', rowHtml()); $('kpinv-rows').lastElementChild.querySelector('input').focus(); return; }
     if (t.id === 'kpinv-go') return make();
     if (t.dataset.goto) { openTpl(t.dataset.goto); return; }
+    if (t.id === 'kpinv-paste') { if (window.kpItems && kpItems.pasteDialog) kpItems.pasteDialog(useOrder); else { try { kpAlert('Fitur tempel list belum siap. Muat ulang aplikasi.'); } catch (x) {} } return; }
     if (t.id === 'kpinv-backh') { showHome(); try { $('calc-sub-invoice').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (x) {} return; }
     if (t.id === 'kpinv-new') { editing = null; goLabel(); reset(); try { $('calc-sub-invoice').scrollIntoView({ behavior: 'smooth' }); } catch (x) {} return; }
     if (t.dataset.open) { var v = list().find(function (z) { return z.no === t.dataset.open && (z.tpl || 'zy') === cur; }); if (v) { if (isLocked(v)) return viewOnly(v); reset(v); editing = v.no; await make(true); try { $('calc-sub-invoice').scrollIntoView({ behavior: 'smooth' }); } catch (x) {} toast('Mode edit: ubah isian lalu ketuk "Simpan perubahan".'); } return; }
