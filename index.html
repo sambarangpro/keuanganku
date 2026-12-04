@@ -5840,11 +5840,12 @@
 })();
   </script>
   <script>
-/* Uji coba (khusus pemilik): kartu rekening ditumpuk, yang terlihat hanya nama akun; ketuk untuk membuka */
+/* Uji coba (khusus pemilik): kartu rekening ditumpuk di HP/tablet (nama + saldo terlihat); disentuh/disorot naik ke paling atas. Desktop tetap berderet. */
 (function () {
   'use strict';
-  var STRIP = 54, KEY = 'KP_ACC_STACK';
+  var STRIP = 56, KEY = 'KP_ACC_STACK';
   function isOwner() { try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
+  function mobile() { try { return window.matchMedia('(max-width: 1023px)').matches; } catch (e) { return window.innerWidth < 1024; } }
   function on() { try { return localStorage.getItem(KEY) !== '0'; } catch (e) { return true; } }
   function setOn(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) {} }
   function css() {
@@ -5852,25 +5853,28 @@
     var s = document.createElement('style'); s.id = 'kpst-css';
     s.textContent = [
       '#account-grid.kpst{display:block!important}',
-      '#account-grid.kpst .acc-card{min-height:0;transition:margin-top .32s cubic-bezier(.2,.8,.2,1),box-shadow .25s,transform .2s}',
+      '#account-grid.kpst .acc-card{min-height:118px;transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}',
       '#account-grid.kpst .acc-card + .acc-card{box-shadow:0 -6px 16px rgba(15,23,42,.14)!important}',
-      '#account-grid.kpst .acc-card:not(.kpst-open):not(:last-child) .acc-card-top{min-height:26px}',
-      '#account-grid.kpst .acc-card .acc-card-name{-webkit-line-clamp:1;line-clamp:1}',
+      '#account-grid.kpst .acc-card-top{padding-right:46%}',
+      '#account-grid.kpst .acc-card-name{-webkit-line-clamp:1;line-clamp:1}',
+      '#account-grid.kpst .acc-card-balance{position:absolute;top:16px;right:14px;max-width:44%;text-align:right;font-size:17px;line-height:1.2;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '#account-grid.kpst .acc-card-meta{margin-top:auto}',
+      '#account-grid.kpst .acc-card.kpst-open{z-index:999!important;transform:translateY(-6px);box-shadow:0 14px 30px rgba(15,23,42,.28)!important}',
       '.kpst-tg{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:rgba(37,99,235,.1);color:#2563eb;border:0}',
       'html.dark .kpst-tg{background:rgba(96,165,250,.15);color:#93c5fd}',
-      '.kpst-tg .material-symbols-outlined{font-size:16px}'
+      '.kpst-tg .material-symbols-outlined{font-size:16px}',
+      '@media (min-width:1024px){.kpst-tg{display:none!important}}'
     ].join('\n');
     document.head.appendChild(s);
   }
   function layout() {
     var g = document.getElementById('account-grid'); if (!g) return;
-    var cards = g.querySelectorAll('.acc-card'), active = isOwner() && on() && cards.length > 1;
+    var cards = g.querySelectorAll('.acc-card'), active = isOwner() && on() && mobile() && cards.length > 1;
     g.classList.toggle('kpst', active);
     for (var i = 0; i < cards.length; i++) {
       var c = cards[i]; c.style.zIndex = active ? String(i + 1) : '';
       if (!active || i === 0) { c.style.marginTop = ''; continue; }
-      var prev = cards[i - 1];
-      c.style.marginTop = prev.classList.contains('kpst-open') ? '10px' : (-(prev.offsetHeight - STRIP)) + 'px';
+      c.style.marginTop = (-(cards[i - 1].offsetHeight - STRIP)) + 'px';
     }
     toggleBtn();
   }
@@ -5892,8 +5896,21 @@
     if (c.classList.contains('kpst-open') || c === g.lastElementChild) return;
     e.stopPropagation(); e.preventDefault();
     g.querySelectorAll('.kpst-open').forEach(function (x) { x.classList.remove('kpst-open'); });
-    c.classList.add('kpst-open'); layout();
+    c.classList.add('kpst-open');
   }, true);
+  /* Disorot kursor (tablet dengan mouse/stylus) juga naik ke atas */
+  document.addEventListener('pointerover', function (e) {
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+    var g = document.getElementById('account-grid'); if (!g || !g.classList.contains('kpst')) return;
+    var c = e.target.closest && e.target.closest('#account-grid .acc-card'); if (!c || c.classList.contains('kpst-open')) return;
+    g.querySelectorAll('.kpst-open').forEach(function (x) { x.classList.remove('kpst-open'); });
+    c.classList.add('kpst-open');
+  });
+  /* Sentuh di luar tumpukan: kartu kembali ke tempatnya */
+  document.addEventListener('click', function (e) {
+    var g = document.getElementById('account-grid'); if (!g || !e.target.closest || e.target.closest('#account-grid')) return;
+    g.querySelectorAll('.kpst-open').forEach(function (x) { x.classList.remove('kpst-open'); });
+  });
   function wrap(name) {
     var f = window[name]; if (typeof f !== 'function' || f.__kpst) return;
     var w = function () { var r = f.apply(this, arguments); try { css(); setTimeout(layout, 0); } catch (e) {} return r; };
