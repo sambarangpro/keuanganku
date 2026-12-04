@@ -3983,6 +3983,23 @@
       '.kpit-del{width:28px;height:32px;border:0;background:transparent;color:#94a3b8;font-size:18px;cursor:pointer;border-radius:8px}',
       '.kpit-del:hover{color:#dc2626}',
       '.kpit-add{margin-top:8px;width:100%;padding:7px;border:1.5px dashed #a7f3d0;border-radius:11px;background:transparent;color:#059669;font-weight:800;font-size:11px;cursor:pointer}',
+      '.kpit-paste{margin-top:8px;width:100%;padding:9px;border:0;border-radius:11px;background:#059669;color:#fff;font-weight:800;font-size:11.5px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}',
+      '.kpit-paste .material-symbols-outlined{font-size:17px;pointer-events:none}',
+      '#kpol-ov{position:fixed;inset:0;z-index:2147483100;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center}',
+      '@media(min-width:700px){#kpol-ov{align-items:center}}',
+      '#kpol-ov .sh{width:100%;max-width:560px;max-height:90vh;overflow:auto;background:#fff;border-radius:22px 22px 0 0;padding:18px;color:#0f172a}',
+      '@media(min-width:700px){#kpol-ov .sh{border-radius:22px}}html.dark #kpol-ov .sh{background:#0f172a;color:#e2e8f0}',
+      '#kpol-ov h4{font-size:15px;font-weight:900;margin:0 0 4px}#kpol-ov p.s{font-size:11.5px;color:#64748b;margin:0 0 10px}',
+      '#kpol-ov textarea{width:100%;min-height:170px;border:1px solid #cbd5e1;border-radius:12px;padding:10px;font-size:12.5px;background:transparent;color:inherit;outline:none;resize:vertical}',
+      '#kpol-ov .grp{margin-top:12px;border:1px solid #a7f3d0;background:#f0fdf4;border-radius:14px;padding:10px 12px}',
+      'html.dark #kpol-ov .grp{background:rgba(5,150,105,.1);border-color:rgba(52,211,153,.3)}',
+      '#kpol-ov .g{display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed #bbf7d0;font-size:12px}#kpol-ov .g:last-child{border-bottom:0}',
+      '#kpol-ov .g b{min-width:46px;display:inline-flex;justify-content:center;align-items:center;background:#059669;color:#fff;border-radius:8px;font-size:12px;height:24px;padding:0 6px}',
+      '#kpol-ov .g span{flex:1;color:#334155}html.dark #kpol-ov .g span{color:#cbd5e1}#kpol-ov .g em{font-style:normal;font-weight:900;white-space:nowrap}',
+      '#kpol-ov .warn{font-size:11px;color:#b45309;margin-top:8px}',
+      '#kpol-ov .ft{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;margin-top:14px}',
+      '#kpol-ov .ft button{padding:11px 6px;border-radius:12px;font-weight:800;font-size:12px;cursor:pointer;border:1px solid #e2e8f0;background:transparent;color:inherit}',
+      '#kpol-ov .ft .go{background:#059669;border-color:#059669;color:#fff}',
       '.kpit-sum{margin-top:8px;font-size:11px;font-weight:800;color:#065f46;display:flex;justify-content:space-between}',
       'html.dark .kpit-sum{color:#6ee7b7}',
       '.kpit-tbl{width:100%;border-collapse:collapse;margin-top:8px;font-size:11px}',
@@ -4002,6 +4019,79 @@
       '<button type="button" class="kpit-del" aria-label="Hapus">×</button></div>';
   }
 
+  /* ---------- tempel list pesanan: kelompokkan per ukuran ---------- */
+  var ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL'];
+  function normSize(s) {
+    s = String(s || '').toUpperCase().replace(/\s+/g, '').replace(/[^A-Z0-9]/g, '');
+    var m = s.match(/^(X+)L$/); if (m) { var n = m[1].length; s = n === 1 ? 'XL' : n === 2 ? 'XXL' : n + 'XL'; }
+    if (s === '2XL') s = 'XXL';
+    return s;
+  }
+  function parseList(txt) {
+    var out = { title: '', color: '', items: [], skipped: [] };
+    String(txt || '').split(/\r?\n/).forEach(function (raw) {
+      var line = raw.replace(/[*_~]/g, '').trim(); if (!line) return;
+      var mt = line.match(/^(tulisan|nama\s*tim|tim|desain)\s*[=:]\s*\(?\s*(.+?)\s*\)?\s*$/i); if (mt) { out.title = mt[2]; return; }
+      var mc = line.match(/^(warna|color)\s*[=:]\s*(.+)$/i); if (mc) { out.color = mc[2].trim(); return; }
+      var mi = line.match(/^\s*(?:\d+\s*[.)\-]?\s*)?(.+?)\s*(?:[=:–\-]|\(|\s)\s*([A-Za-z0-9]{1,6})\s*\)?\s*$/);
+      if (mi && /^(X*S|M|X*L|[2-6]XL)$/i.test(mi[2].replace(/\s/g, ''))) { out.items.push({ name: mi[1].replace(/[=:\-–]+$/, '').trim(), size: normSize(mi[2]) }); return; }
+      if (/^\d+\s*[.)]/.test(line)) out.skipped.push(line);
+    });
+    return out;
+  }
+  function groups(items) {
+    var g = {};
+    items.forEach(function (it) { (g[it.size] = g[it.size] || []).push(it.name); });
+    return Object.keys(g).sort(function (a, b) { var ia = ORDER.indexOf(a), ib = ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); }).map(function (k) { return { size: k, names: g[k] }; });
+  }
+  function recapText(p, G2) {
+    var head = [p.title, p.color].filter(Boolean).join(' – ');
+    return (head ? head + '\n' : '') + 'Total: ' + p.items.length + ' pcs\n' + G2.map(function (x) { return x.size + ' = ' + x.names.length + ' pcs (' + x.names.join(', ') + ')'; }).join('\n');
+  }
+  function pasteDialog(mode) {
+    var old = $('kpol-ov'); if (old) old.remove();
+    var ov = document.createElement('div'); ov.id = 'kpol-ov';
+    ov.innerHTML = '<div class="sh" role="dialog" aria-modal="true"><h4>Tempel list pesanan</h4><p class="s">Salin list dari WhatsApp customer lalu tempel di sini. Ukuran dikelompokkan otomatis.</p>' +
+      '<textarea id="kpol-t" placeholder="Contoh:\nTulisan = BUMP team\nWarna = HITAM\n1. Abu rendra = XXXL\n2. Pak rustam = XL\n3. Ridwan = L"></textarea>' +
+      '<div id="kpol-r"></div>' +
+      '<div class="ft"><button type="button" data-x="1">Tutup</button><button type="button" data-copy="1" disabled>Salin rekap</button><button type="button" class="go" data-use="1" disabled>Pakai di kalkulator</button></div></div>';
+    document.body.appendChild(ov);
+    var ta = $('kpol-t'), res = $('kpol-r'), P = null, G2 = [];
+    function render() {
+      P = parseList(ta.value); G2 = groups(P.items);
+      ov.querySelector('[data-copy]').disabled = ov.querySelector('[data-use]').disabled = !P.items.length;
+      if (!P.items.length) { res.innerHTML = ta.value.trim() ? '<p class="warn">Belum ada baris yang terbaca. Format yang dikenali: "1. Nama = L" atau "Nama - XL".</p>' : ''; return; }
+      res.innerHTML = '<div class="grp"><div style="font-size:12.5px;font-weight:900;margin-bottom:4px">' + esc([P.title, P.color].filter(Boolean).join(' – ') || 'Rekap pesanan') + ' · ' + P.items.length + ' pcs</div>' +
+        G2.map(function (x) { return '<div class="g"><b>' + esc(x.size) + '</b><span>' + esc(x.names.join(', ')) + '</span><em>' + x.names.length + ' pcs</em></div>'; }).join('') + '</div>' +
+        (P.skipped.length ? '<p class="warn">Tidak terbaca (cek ukurannya): ' + esc(P.skipped.join(' | ')) + '</p>' : '');
+    }
+    ta.addEventListener('input', render);
+    setTimeout(function () { try { ta.focus(); } catch (e) {} }, 50);
+    ov.addEventListener('click', function (e) {
+      if (e.target === ov || e.target.closest('[data-x]')) { ov.remove(); return; }
+      if (e.target.closest('[data-copy]')) {
+        var txt = recapText(P, G2);
+        try { navigator.clipboard.writeText(txt).then(function () { try { kpAlert('Rekap disalin. Tinggal tempel di WhatsApp / catatan produksi.'); } catch (x) {} }); } catch (x) { window.prompt('Salin rekap:', txt); }
+        return;
+      }
+      if (e.target.closest('[data-use]')) { applyOrder(mode, P, G2); ov.remove(); }
+    });
+  }
+  function applyOrder(mode, P, G2) {
+    var w = wrapOf(mode); if (!w) return;
+    var prev = {}; rowsOf(mode).forEach(function (r) { if (r.n) prev[normSize(r.n)] = r.p; });
+    if (!state[mode]) setOn(mode, true);
+    var rows = w.querySelector('.kpit-rows');
+    rows.innerHTML = G2.map(function (x) { return rowHtml({ n: x.size, p: prev[x.size] || '', q: x.names.length }); }).join('');
+    var nameEl = $(mode === 'vendor' ? 'hpp-v-name' : 'hpp-m-name');
+    var head = [P.title, P.color].filter(Boolean).join(' – ');
+    if (nameEl && head && !nameEl.value.trim()) nameEl.value = head;
+    sync(mode);
+    var firstEmpty = Array.prototype.find.call(rows.querySelectorAll('input[data-k="p"]'), function (i) { return !i.value; });
+    if (firstEmpty) setTimeout(function () { firstEmpty.focus(); }, 80);
+    try { kpAlert(P.items.length + ' pcs dikelompokkan jadi ' + G2.length + ' ukuran. Isi harga per ukuran bila belum.'); } catch (x) {}
+  }
+
   function wrapOf(mode) { var p = $(M[mode].price); return p ? p.closest('div').parentNode : null; }
 
   function mountMode(mode) {
@@ -4018,6 +4108,7 @@
       '<div class="kpit-head"><span>Item / Varian</span><span>' + cfg.label + '/pcs</span><span>Qty</span><span></span></div>' +
       '<div class="kpit-rows">' + rowHtml() + '</div>' +
       '<button type="button" class="kpit-add">+ Tambah item / varian</button>' +
+      '<button type="button" class="kpit-paste"><span class="material-symbols-outlined">content_paste</span> Tempel list pesanan dari customer</button>' +
       '<div class="kpit-sum"><span class="kpit-sq">0 pcs</span><span class="kpit-st">Rp 0</span></div>';
     wrap.appendChild(box);
     paintTog(mode);
@@ -4028,6 +4119,8 @@
       if (el.classList.contains('kpit-del')) {
         if (rows.children.length > 1) el.parentNode.remove(); else el.parentNode.querySelectorAll('input').forEach(function (i) { i.value = ''; });
         sync(mode);
+      } else if (el.closest && el.closest('.kpit-paste')) {
+        pasteDialog(mode);
       } else if (el.classList.contains('kpit-add')) {
         rows.insertAdjacentHTML('beforeend', rowHtml()); rows.lastElementChild.querySelector('input').focus();
       } else if (el.dataset && el.dataset.s) {
@@ -4154,7 +4247,7 @@
   }
 
   function mount() { css(); mountMode('vendor'); mountMode('mandiri'); }
-  window.kpItems = { get: get, set: set };
+  window.kpItems = { get: get, set: set, parseList: parseList, groups: groups };
 
   function start() { try { mount(); wrapCalc(); } catch (e) { console.warn('kpitems', e); } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 500); });
