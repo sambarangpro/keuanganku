@@ -5840,41 +5840,37 @@
 })();
   </script>
   <script>
-/* Uji coba (khusus pemilik): kartu rekening model tumpukan "roll" di HP/tablet.
-   Satu kartu tampil di depan (awal: uang tunai), kartu lain mengintip di belakang.
-   Sentuh-tahan lalu geser kiri/kanan untuk bergantian. Desktop tetap berderet. */
+/* Uji coba (khusus pemilik): kartu rekening model roll vertikal (rolodex) di HP/tablet.
+   Satu kartu di tengah (awal: uang tunai), kartu sebelum/sesudahnya mengintip di atas & bawah.
+   Sentuh-tahan lalu geser naik/turun untuk memutar. Desktop tetap berderet. */
 (function () {
   'use strict';
-  var KEY = 'KP_ACC_STACK', PEEK = 12, cur = null, curName = null, drag = null, justDragged = 0;
+  var KEY = 'KP_ACC_STACK', TOP = 50, BOT = 50, PX = 64;
+  var pos = null, curName = null, drag = null, justDragged = 0, anim = 0, H = 118;
   function isOwner() { try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
   function mobile() { try { return window.matchMedia('(max-width: 1023px)').matches; } catch (e) { return window.innerWidth < 1024; } }
   function on() { try { return localStorage.getItem(KEY) !== '0'; } catch (e) { return true; } }
   function setOn(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) {} }
   function grid() { return document.getElementById('account-grid'); }
   function cards() { var g = grid(); return g ? Array.prototype.slice.call(g.querySelectorAll('.acc-card')) : []; }
-  function nameOf(c) { var n = c.querySelector('.acc-card-name'); return n ? n.textContent.trim() : ''; }
+  function nameOf(c) { var n = c && c.querySelector('.acc-card-name'); return n ? n.textContent.trim() : ''; }
   function css() {
     if (document.getElementById('kpst-css')) return;
     var s = document.createElement('style'); s.id = 'kpst-css';
     s.textContent = [
-      '#account-grid.kpst{display:block!important;position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}',
-      '#account-grid.kpst .acc-card{position:absolute!important;left:0;right:0;top:' + (PEEK * 2) + 'px;margin:0!important;min-height:0;transform-origin:50% 0;',
-      '  transition:transform .42s cubic-bezier(.2,.8,.2,1),opacity .35s ease,box-shadow .3s;will-change:transform}',
-      '#account-grid.kpst .acc-card.kpst-drag{transition:none}',
-      '#account-grid.kpst .acc-card{animation:none!important}',
+      '#account-grid.kpst{display:block!important;position:relative;touch-action:none;user-select:none;-webkit-user-select:none;perspective:900px;clip-path:inset(-24px -24px 0 -24px)}',
+      '#account-grid.kpst .acc-card{position:absolute!important;left:0;right:0;top:' + TOP + 'px;margin:0!important;min-height:0;animation:none!important;transition:box-shadow .3s!important;will-change:transform;backface-visibility:hidden}',
       '#account-grid.kpst .acc-card-top{padding-right:46%}',
       '#account-grid.kpst .acc-card-name{-webkit-line-clamp:1;line-clamp:1}',
       '#account-grid.kpst .acc-card-balance{position:absolute;top:16px;right:14px;max-width:44%;text-align:right;font-size:17px;line-height:1.2;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '#account-grid.kpst .acc-card-meta{margin-top:auto}',
-      '#account-grid.kpst .acc-card.kpst-front{box-shadow:0 12px 28px rgba(15,23,42,.22)!important}',
-      '.kpst-dots{display:flex;justify-content:center;gap:6px;margin:10px 0 2px}',
-      '.kpst-dots button{width:7px;height:7px;border-radius:99px;background:rgba(100,116,139,.35);border:0;padding:0;transition:width .25s,background .25s}',
-      '.kpst-dots button.on{width:20px;background:var(--dc,#2563eb)}',
-      '.kpst-hint{text-align:center;font-size:10.5px;color:#94a3b8;margin-top:2px}',
+      '#account-grid.kpst .acc-card.kpst-front{box-shadow:0 10px 26px rgba(15,23,42,.25)!important}',
+      '.kpst-hint{display:flex;align-items:center;justify-content:center;gap:4px;font-size:10.5px;color:#94a3b8;margin-top:6px}',
+      '.kpst-hint .material-symbols-outlined{font-size:14px}',
       '.kpst-tg{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;background:rgba(37,99,235,.1);color:#2563eb;border:0}',
       'html.dark .kpst-tg{background:rgba(96,165,250,.15);color:#93c5fd}',
       '.kpst-tg .material-symbols-outlined{font-size:16px}',
-      '@media (min-width:1024px){.kpst-tg,.kpst-dots,.kpst-hint{display:none!important}}'
+      '@media (min-width:1024px){.kpst-tg,.kpst-hint{display:none!important}}'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -5884,103 +5880,103 @@
     for (var j = 0; j < cs.length; j++) if (/tunai|\bcash\b|dompet fisik/i.test(nameOf(cs[j]))) return j;
     return 0;
   }
-  /* posisi 0 = depan; 1,2 = mengintip di belakang; sisanya tersembunyi di belakang */
-  function place(c, pos, n, dx) {
-    var back = pos === 0 ? 0 : Math.min(pos, 3);
-    var t, o = 1, z = 100 - pos;
-    if (pos === 0) { t = 'translate3d(' + (dx || 0) + 'px,0,0) rotate(' + ((dx || 0) / 28) + 'deg)'; }
-    else if (pos <= 2) {
-      var k = pos - Math.min(Math.abs(dx || 0) / 160, 1); // kartu berikut ikut maju saat digeser
-      t = 'translate3d(0,' + (-PEEK * k) + 'px,0) scale(' + (1 - 0.05 * k) + ')'; o = 1 - 0.12 * k;
-    } else { t = 'translate3d(0,' + (-PEEK * 2.5) + 'px,0) scale(.86)'; o = 0; }
-    if (pos === n - 1 && n > 3 && dx > 0) { o = Math.min(dx / 120, 1) * 0.6; }
-    c.style.transform = t; c.style.opacity = String(o); c.style.zIndex = String(z);
-    c.classList.toggle('kpst-front', pos === 0);
-    c.style.pointerEvents = pos === 0 ? '' : 'none';
-    void back;
+  function wrapP(p, n) { p = ((p % n) + n) % n; if (p > n / 2) p -= n; return p; }
+  /* p = jarak kartu dari tengah (negatif = di atas, positif = di bawah), boleh pecahan saat digeser */
+  function place(c, p) {
+    var a = Math.abs(p), y, rx, o, sc = 1 - 0.07 * Math.min(a, 1.4);
+    if (p <= 0) { y = a <= 1 ? -a * (TOP - 6) : -(TOP - 6) - (a - 1) * 14; rx = Math.min(a, 1.4) * 24; c.style.transformOrigin = '50% 0'; }
+    else { y = a <= 1 ? a * (H + 6) : (H + 6) + (a - 1) * 14; rx = -Math.min(a, 1.4) * 24; c.style.transformOrigin = '50% 0'; }
+    o = a <= 1 ? 1 : Math.max(0, 1 - (a - 1) / 0.6);
+    c.style.transform = 'translate3d(0,' + y.toFixed(1) + 'px,0) rotateX(' + rx.toFixed(1) + 'deg) scale(' + sc.toFixed(3) + ')';
+    c.style.opacity = o.toFixed(2);
+    c.style.zIndex = String(100 - Math.round(a * 10));
+    c.style.visibility = o <= 0.01 ? 'hidden' : '';
+    c.classList.toggle('kpst-front', a < 0.5);
   }
-  function paint(dx) {
-    var cs = cards(), n = cs.length; if (!n) return;
-    cs.forEach(function (c, i) { place(c, (i - cur + n) % n, n, dx); });
-    var d = document.querySelector('.kpst-dots');
-    if (d) Array.prototype.forEach.call(d.children, function (b, i) { b.classList.toggle('on', i === cur); });
-    if (d && cs[cur]) d.style.setProperty('--dc', getComputedStyle(cs[cur]).getPropertyValue('--acc-color') || '#2563eb');
+  function paint(v) { var cs = cards(), n = cs.length; cs.forEach(function (c, i) { place(c, wrapP(i - v, n)); }); }
+  function animateTo(t) {
+    cancelAnimationFrame(anim);
+    var from = pos, d = t - from, t0 = performance.now(), dur = Math.min(520, 260 + Math.abs(d) * 90);
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      pos = from + d * e; paint(pos);
+      if (k < 1) anim = requestAnimationFrame(step);
+      else { var n = cards().length; pos = ((Math.round(t) % n) + n) % n; paint(pos); curName = nameOf(cards()[pos]); }
+    })(t0);
   }
-  function extras(g, n, show) {
-    var d = g.parentElement.querySelector('.kpst-dots'), h = g.parentElement.querySelector('.kpst-hint');
-    if (!show) { if (d) d.remove(); if (h) h.remove(); return; }
-    if (!d) { d = document.createElement('div'); d.className = 'kpst-dots'; g.after(d); }
-    if (d.children.length !== n) {
-      d.innerHTML = '';
-      for (var i = 0; i < n; i++) { var b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Kartu ' + (i + 1)); (function (i) { b.onclick = function () { go(i); }; })(i); d.appendChild(b); }
-    }
-    if (!h) { h = document.createElement('p'); h.className = 'kpst-hint'; h.textContent = 'Geser kartu ke kiri / kanan'; d.after(h); }
+  function hint(g, show) {
+    var h = g.parentElement.querySelector('.kpst-hint');
+    if (!show) { if (h) h.remove(); return; }
+    if (!h) { h = document.createElement('p'); h.className = 'kpst-hint'; h.innerHTML = '<span class="material-symbols-outlined">swap_vert</span>Geser naik / turun untuk ganti kartu'; g.after(h); }
   }
   function layout() {
     var g = grid(); if (!g) return;
     var cs = cards(), act = active();
     g.classList.toggle('kpst', act);
     if (!act) {
-      cs.forEach(function (c) { c.style.transform = c.style.opacity = c.style.zIndex = c.style.height = c.style.pointerEvents = ''; c.classList.remove('kpst-front'); });
-      g.style.height = ''; extras(g, 0, false); toggleBtn(); return;
+      cs.forEach(function (c) { ['transform', 'opacity', 'zIndex', 'height', 'visibility', 'transformOrigin'].forEach(function (k) { c.style[k] = ''; }); c.classList.remove('kpst-front'); });
+      g.style.height = ''; hint(g, false); toggleBtn(); return;
     }
-    cs.forEach(function (c) { c.style.height = ''; });
-    var h = 0; cs.forEach(function (c) { h = Math.max(h, c.offsetHeight); });
-    cs.forEach(function (c) { c.style.height = h + 'px'; });
-    g.style.height = (h + PEEK * 2) + 'px';
-    if (cur == null || cur >= cs.length || (curName && nameOf(cs[cur]) !== curName)) cur = pickDefault(cs);
-    extras(g, cs.length, true); paint(0); toggleBtn();
+    cs.forEach(function (c) { c.style.height = ''; c.style.transform = ''; });
+    H = 0; cs.forEach(function (c) { H = Math.max(H, c.offsetHeight); });
+    cs.forEach(function (c) { c.style.height = H + 'px'; });
+    g.style.height = (TOP + H + BOT) + 'px';
+    var i = pickDefault(cs); pos = i; curName = nameOf(cs[i]);
+    hint(g, true); paint(pos); toggleBtn();
   }
-  function go(i) { var n = cards().length; if (!n) return; cur = (i + n) % n; curName = nameOf(cards()[cur]); paint(0); }
   function toggleBtn() {
     var badge = document.getElementById('account-count-badge'); if (!badge || !isOwner()) return;
     var row = badge.parentElement, b = row.querySelector('.kpst-tg');
-    if (!b) {
-      b = document.createElement('button'); b.type = 'button'; b.className = 'kpst-tg';
-      b.onclick = function () { setOn(!on()); layout(); };
-      row.appendChild(b);
-    }
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'kpst-tg'; b.onclick = function () { setOn(!on()); layout(); }; row.appendChild(b); }
     b.innerHTML = on() ? '<span class="material-symbols-outlined">grid_view</span>Grid' : '<span class="material-symbols-outlined">stacks</span>Tumpuk';
   }
-  /* Geser dengan jari (atau mouse/pena di tablet) */
+  /* Geser naik/turun dengan jari (atau mouse/pena di tablet) */
   function down(e) {
-    var g = grid(); if (!g || !g.classList.contains('kpst')) return;
-    var c = e.target.closest && e.target.closest('#account-grid .acc-card.kpst-front'); if (!c) return;
-    drag = { x: e.clientX, y: e.clientY, dx: 0, id: e.pointerId, c: c, lock: null };
+    var g = grid(); if (!g || !g.classList.contains('kpst') || !e.target.closest || !e.target.closest('#account-grid')) return;
+    cancelAnimationFrame(anim);
+    drag = { y: e.clientY, x: e.clientX, p0: pos, id: e.pointerId, lock: null, last: e.clientY, t: performance.now(), v: 0 };
   }
   function move(e) {
     if (!drag || e.pointerId !== drag.id) return;
-    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (drag.lock == null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) drag.lock = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-    if (drag.lock !== 'x') return;
-    e.preventDefault(); drag.dx = dx;
-    cards().forEach(function (c) { c.classList.add('kpst-drag'); });
-    paint(dx);
+    var dy = e.clientY - drag.y, dx = e.clientX - drag.x;
+    if (drag.lock == null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) drag.lock = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
+    if (drag.lock !== 'y') return;
+    e.preventDefault();
+    var now = performance.now(), dt = Math.max(1, now - drag.t);
+    drag.v = 0.8 * ((e.clientY - drag.last) / dt) + 0.2 * drag.v; drag.last = e.clientY; drag.t = now;
+    pos = drag.p0 - dy / PX; paint(pos);
   }
   function up(e) {
     if (!drag || (e && e.pointerId !== drag.id)) return;
     var d = drag; drag = null;
-    cards().forEach(function (c) { c.classList.remove('kpst-drag'); });
-    if (d.lock !== 'x') return;
+    if (d.lock !== 'y') { if (d.lock == null) pos = d.p0; return; }
     justDragged = Date.now();
-    if (d.dx <= -60) go(cur + 1); else if (d.dx >= 60) go(cur - 1); else paint(0);
+    var target = Math.round(pos - d.v * 4.5); // sedikit momentum
+    if (target === Math.round(d.p0) && Math.abs(pos - d.p0) > 0.25) target += pos > d.p0 ? 1 : -1;
+    animateTo(target);
   }
   document.addEventListener('pointerdown', down, true);
   document.addEventListener('pointermove', move, { capture: true, passive: false });
   document.addEventListener('pointerup', up, true);
   document.addEventListener('pointercancel', up, true);
-  /* Klik setelah menggeser tidak dianggap ketukan */
+  /* Setelah menggeser bukan ketukan; ketuk kartu atas/bawah = putar ke kartu itu */
   document.addEventListener('click', function (e) {
-    if (Date.now() - justDragged < 350 && e.target.closest && e.target.closest('#account-grid')) { e.stopPropagation(); e.preventDefault(); }
+    var g = grid(); if (!g || !g.classList.contains('kpst') || !e.target.closest) return;
+    var c = e.target.closest('#account-grid .acc-card'); if (!c) return;
+    if (Date.now() - justDragged < 350) { e.stopPropagation(); e.preventDefault(); return; }
+    if (!c.classList.contains('kpst-front')) {
+      e.stopPropagation(); e.preventDefault();
+      var cs = cards(), i = cs.indexOf(c); animateTo(pos + wrapP(i - pos, cs.length));
+    }
   }, true);
-  function wrap(name) {
+  function wrapFn(name) {
     var f = window[name]; if (typeof f !== 'function' || f.__kpst) return;
     var w = function () { var r = f.apply(this, arguments); try { css(); setTimeout(layout, 0); } catch (e) {} return r; };
     for (var k in f) w[k] = f[k]; w.__kpst = true; window[name] = w;
   }
-  function start() { css(); wrap('renderDashboard'); layout(); }
+  function start() { css(); wrapFn('renderDashboard'); layout(); }
   window.addEventListener('resize', function () { setTimeout(layout, 60); });
-  window.kpStack = { layout: layout, go: go, cur: function () { return cur; } };
+  window.kpStack = { layout: layout, go: function (i) { animateTo(pos + wrapP(i - pos, cards().length)); }, pos: function () { return pos; } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 1000); }); else setTimeout(start, 1000);
   setTimeout(start, 2200);
 })();
