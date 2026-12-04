@@ -3996,6 +3996,8 @@
       '#kpol-ov .g{display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed #bbf7d0;font-size:12px}#kpol-ov .g:last-child{border-bottom:0}',
       '#kpol-ov .g b{min-width:46px;display:inline-flex;justify-content:center;align-items:center;background:#059669;color:#fff;border-radius:8px;font-size:12px;height:24px;padding:0 6px}',
       '#kpol-ov .g span{flex:1;color:#334155}html.dark #kpol-ov .g span{color:#cbd5e1}#kpol-ov .g em{font-style:normal;font-weight:900;white-space:nowrap}',
+      '.kpol-clip{width:100%;margin-bottom:8px;padding:11px;border:0;border-radius:12px;background:#059669;color:#fff;font-weight:800;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}',
+      '.kpol-clip .material-symbols-outlined{font-size:18px;pointer-events:none}',
       '#kpol-ov .warn{font-size:11px;color:#b45309;margin-top:8px}',
       '#kpol-ov .ft{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;margin-top:14px}',
       '#kpol-ov .ft button{padding:11px 6px;border-radius:12px;font-weight:800;font-size:12px;cursor:pointer;border:1px solid #e2e8f0;background:transparent;color:inherit}',
@@ -4052,7 +4054,8 @@
     var old = $('kpol-ov'); if (old) old.remove();
     var ov = document.createElement('div'); ov.id = 'kpol-ov';
     ov.innerHTML = '<div class="sh" role="dialog" aria-modal="true"><h4>Tempel list pesanan</h4><p class="s">Salin list dari WhatsApp customer lalu tempel di sini. Ukuran dikelompokkan otomatis.</p>' +
-      '<textarea id="kpol-t" placeholder="Contoh:\nTulisan = BUMP team\nWarna = HITAM\n1. Abu rendra = XXXL\n2. Pak rustam = XL\n3. Ridwan = L"></textarea>' +
+      '<button type="button" class="kpol-clip" data-clip="1"><span class="material-symbols-outlined">content_paste</span> Tempel dari salinan</button>' +
+      '<textarea id="kpol-t" data-kp-native="1" autocomplete="off" placeholder="Contoh:\nTulisan = BUMP team\nWarna = HITAM\n1. Abu rendra = XXXL\n2. Pak rustam = XL\n3. Ridwan = L"></textarea>' +
       '<div id="kpol-r"></div>' +
       '<div class="ft"><button type="button" data-x="1">Tutup</button><button type="button" data-copy="1" disabled>Salin rekap</button><button type="button" class="go" data-use="1" disabled>Pakai di kalkulator</button></div></div>';
     document.body.appendChild(ov);
@@ -4069,6 +4072,14 @@
     setTimeout(function () { try { ta.focus(); } catch (e) {} }, 50);
     ov.addEventListener('click', function (e) {
       if (e.target === ov || e.target.closest('[data-x]')) { ov.remove(); return; }
+      if (e.target.closest('[data-clip]')) {
+        var done = function (s) { if (s) { ta.value = s; render(); } else try { kpAlert('Salinan kosong. Salin dulu list dari WhatsApp, lalu ketuk lagi.'); } catch (x) {} };
+        try {
+          if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(done, function () { try { kpAlert('Izin membaca salinan ditolak. Tekan lama kotak di bawah lalu pilih "Tempel".'); } catch (x) {} ta.focus(); });
+          else { ta.focus(); try { kpAlert('Tekan lama kotak di bawah lalu pilih "Tempel".'); } catch (x) {} }
+        } catch (x) { ta.focus(); }
+        return;
+      }
       if (e.target.closest('[data-copy]')) {
         var txt = recapText(P, G2);
         try { navigator.clipboard.writeText(txt).then(function () { try { kpAlert('Rekap disalin. Tinggal tempel di WhatsApp / catatan produksi.'); } catch (x) {} }); } catch (x) { window.prompt('Salin rekap:', txt); }
