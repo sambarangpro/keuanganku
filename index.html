@@ -4545,13 +4545,31 @@
     x.fillStyle = grad(P, R); rr(P, ty, R - P, 70, 18); x.fill();
     t('NAMA BARANG', colN, ty + 45, F(800, 22), '#fff'); t('QTY', colQ, ty + 45, F(800, 22), '#fff', 'center');
     t('HARGA SATUAN', colH, ty + 45, F(800, 22), '#fff', 'right'); t('TOTAL', colT, ty + 45, F(800, 22), '#fff', 'right');
-    var rows = d.items.slice(0, MAXROW), n = rows.length, rh = n <= 6 ? 72 : Math.max(48, Math.floor(430 / n)), fs = rh >= 64 ? 26 : 23, total = 0;
+    var rows = d.items.slice(0, MAXROW), n = rows.length, total = 0;
+    var nameW = colQ - colN - 70;
+    function wrapN(s, font) {
+      x.font = font; var out = [], line = '';
+      String(s || '').split(/\s+/).forEach(function (w) {
+        while (x.measureText(w).width > nameW && w.length > 1) { var k = w.length; while (k > 1 && x.measureText(w.slice(0, k)).width > nameW) k--; if (line) { out.push(line); line = ''; } out.push(w.slice(0, k)); w = w.slice(k); }
+        var tt = line ? line + ' ' + w : w; if (x.measureText(tt).width > nameW && line) { out.push(line); line = w; } else line = tt;
+      });
+      if (line) out.push(line); return out.length ? out : [''];
+    }
+    // ukuran huruf & tinggi baris menyesuaikan agar tabel tidak melewati batas
+    var fs = 26, wraps, need;
+    for (var tries = 0; tries < 4; tries++) {
+      wraps = rows.map(function (it) { return wrapN(it.n, F(700, fs)).slice(0, 3); });
+      need = wraps.reduce(function (a, w) { return a + Math.max(fs * 2.7, w.length * fs * 1.3 + fs * 1.4); }, 0);
+      if (need <= 520 || fs <= 20) break; fs -= 2;
+    }
     var ry = ty + 70;
     rows.forEach(function (it, i) {
       var sub = it.q * it.p; total += sub;
+      var lines = wraps[i], lh = fs * 1.3, rh = Math.max(Math.round(fs * 2.7), Math.round(lines.length * lh + fs * 1.4));
       if (i % 2 === 1) { x.fillStyle = '#FFF9F5'; x.fillRect(P, ry, R - P, rh); }
+      var top = ry + (rh - lines.length * lh) / 2 + fs * 0.95;
+      lines.forEach(function (l, j) { t(l, colN, top + j * lh, F(700, fs), INK); });
       var my = ry + rh / 2 + fs * 0.36;
-      t(fit(it.n, colQ - colN - 70, F(700, fs)), colN, my, F(700, fs), INK);
       t(String(it.q), colQ, my, F(400, fs), INK, 'center');
       t(it.p > 0 ? rp(it.p) : 'Gratis', colH, my, F(400, fs), it.p > 0 ? INK : '#059669', 'right');
       t(it.p > 0 ? rp(sub) : 'Gratis', colT, my, F(800, fs), it.p > 0 ? INK : '#059669', 'right');
