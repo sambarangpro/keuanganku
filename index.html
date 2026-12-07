@@ -4299,6 +4299,12 @@
       'html.dark #kpst-res.warn{background:rgba(217,119,6,.12);border-color:rgba(251,191,36,.3);color:#fde68a}',
       'html.dark #kpst-res.err{background:rgba(220,38,38,.12);border-color:rgba(248,113,113,.3);color:#fecaca}',
       '#kpst-res .x{float:right;border:0;background:transparent;color:inherit;opacity:.6;font-size:16px;cursor:pointer;line-height:1}',
+      '#kpst-bar{flex-wrap:wrap}',
+      '#kpst-bar .acts{flex:1 1 100%;display:flex;gap:8px}',
+      '#kpst-bar .acts button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:12px;padding:10px 12px;font-size:13px;font-weight:800;cursor:pointer}',
+      '#kpst-bar .acts .cam{background:#2563eb;color:#fff}',
+      '#kpst-bar .acts .gal{background:#dbeafe;color:#1d4ed8}html.dark #kpst-bar .acts .gal{background:rgba(37,99,235,.25);color:#bfdbfe}',
+      '#kpst-bar .acts .material-symbols-outlined{font-size:17px}',
       '.kpst-hl{box-shadow:0 0 0 3px rgba(37,99,235,.35)!important;border-color:#2563eb!important;transition:box-shadow .3s}'
     ].join('');
     document.head.appendChild(s);
@@ -4313,19 +4319,24 @@
     css();
     var w = document.createElement('div'); w.id = 'kpst-wrap';
     w.innerHTML = '<div id="kpst-bar" role="button" tabindex="0"><div class="ic"><span class="material-symbols-outlined">photo_camera</span></div>' +
-      '<div><b id="kpst-t">Isi dari foto nota</b><small id="kpst-s">Foto struk/invoice, nominal & tanggal terisi sendiri</small></div></div>' +
-      '<input type="file" id="kpst-file" accept="image/*" style="display:none"><div id="kpst-res"></div>';
+      '<div style="min-width:0;flex:1"><b id="kpst-t">Isi dari foto nota</b><small id="kpst-s">Struk, invoice, atau bukti transfer</small></div>' +
+      '<div class="acts"><button type="button" class="cam" id="kpst-cam"><span class="material-symbols-outlined">photo_camera</span><span class="t">Kamera</span></button>' +
+      '<button type="button" class="gal" id="kpst-gal"><span class="material-symbols-outlined">image</span><span class="t">Galeri</span></button></div></div>' +
+      '<input type="file" id="kpst-file" accept="image/*" style="display:none">' +
+      '<input type="file" id="kpst-camfile" accept="image/*" capture="environment" style="display:none"><div id="kpst-res"></div>';
     form.insertBefore(w, form.firstChild);
     $('kpst-bar').onclick = function () { $('kpst-file').click(); };
     $('kpst-bar').onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('kpst-file').click(); } };
-    $('kpst-file').onchange = function () { var f = this.files && this.files[0]; this.value = ''; if (f) scan(f); };
+    $('kpst-cam').onclick = function (e) { e.stopPropagation(); $('kpst-camfile').click(); };
+    $('kpst-gal').onclick = function (e) { e.stopPropagation(); $('kpst-file').click(); };
+    $('kpst-file').onchange = $('kpst-camfile').onchange = function () { var f = this.files && this.files[0]; this.value = ''; if (f) scan(f); };
   }
 
   function busy(on, t) {
     var b = $('kpst-bar'); if (!b) return;
     b.classList.toggle('busy', !!on);
     $('kpst-t').textContent = on ? (t || 'Membaca nota...') : 'Isi dari foto nota';
-    $('kpst-s').textContent = on ? 'Mohon tunggu sebentar' : 'Foto struk/invoice, nominal & tanggal terisi sendiri';
+    $('kpst-s').textContent = on ? 'Mohon tunggu sebentar' : 'Struk, invoice, atau bukti transfer';
   }
   function show(kind, html) {
     var r = $('kpst-res'); if (!r) return;
