@@ -6182,6 +6182,106 @@
 })();
   </script>
   <script>
+/* Lampiran bukti transaksi: ketuk gambar/PDF yang baru diunggah untuk melihatnya penuh sebelum transaksi disimpan */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function list(kind) {
+    try { return kind === 'edit' ? editPendingAttachments : pendingAttachments; } catch (e) { return []; }
+  }
+  function css() {
+    if ($('kpav-css')) return;
+    var s = document.createElement('style'); s.id = 'kpav-css';
+    s.textContent = [
+      '#tx-files-preview > div,#edit-tx-files-preview > div{cursor:zoom-in}',
+      '#tx-files-preview > div > img,#edit-tx-files-preview > div > img,#tx-files-preview > div > div:first-child,#edit-tx-files-preview > div > div:first-child{position:relative}',
+      '.kpav-hint{font-size:9px;font-weight:700;color:#2563eb;display:flex;align-items:center;gap:2px}',
+      '.kpav-hint .material-symbols-outlined{font-size:12px}',
+      '#kpav{position:fixed;inset:0;z-index:100050;background:#020617!important;opacity:1!important;display:flex;flex-direction:column;color:#fff;animation:kpavIn .18s ease}',
+      '@keyframes kpavIn{from{opacity:0}to{opacity:1}}',
+      '#kpav .bar{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}',
+      '#kpav .bar .nm{flex:1;min-width:0;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '#kpav .bar small{display:block;font-size:11px;opacity:.65;font-weight:500}',
+      '#kpav button{border:0;background:rgba(255,255,255,.12);color:#fff;border-radius:12px;height:40px;min-width:40px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-weight:700;font-size:13px;cursor:pointer}',
+      '#kpav button.del{background:rgba(239,68,68,.85)}',
+      '#kpav .stage{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;touch-action:pinch-zoom pan-x pan-y;-webkit-overflow-scrolling:touch}',
+      '#kpav .stage img{max-width:100%;max-height:100%;object-fit:contain;transition:max-width .2s}',
+      '#kpav .stage.zoom{align-items:flex-start;justify-content:flex-start}',
+      '#kpav .stage.zoom img{max-width:none;max-height:none;width:220%}',
+      '#kpav .stage iframe{width:100%;height:100%;border:0;background:#fff}',
+      '#kpav .nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%!important;padding:0!important;background:rgba(15,23,42,.55)!important}',
+      '#kpav .nav.p{left:10px}#kpav .nav.n{right:10px}',
+      '#kpav .foot{padding:8px 12px calc(12px + env(safe-area-inset-bottom));text-align:center;font-size:11px;opacity:.7}'
+    ].join('\n');
+    document.head.appendChild(s);
+  }
+  function close() { var o = $('kpav'); if (o) o.remove(); document.removeEventListener('keydown', key); }
+  function key(e) { if (e.key === 'Escape') close(); }
+  function rerender(kind) { try { if (kind === 'edit') renderEditTxFilesPreview(); else renderTxFilesPreview(); } catch (e) {} }
+  function open(kind, idx) {
+    var L = list(kind); if (!L || !L[idx]) return;
+    css(); close();
+    var o = document.createElement('div'); o.id = 'kpav'; o.setAttribute('role', 'dialog');
+    document.body.appendChild(o); document.addEventListener('keydown', key);
+    function paint() {
+      var a = L[idx]; if (!a) { close(); return; }
+      var pdf = a.type === 'application/pdf' || /\.pdf$/i.test(a.name || '');
+      o.innerHTML = '<div class="bar"><button type="button" class="x" aria-label="Tutup"><span class="material-symbols-outlined">close</span></button>' +
+        '<div class="nm">' + String(a.name || 'Lampiran').replace(/[<>&]/g, '') + '<small>' + (L.length > 1 ? (idx + 1) + ' dari ' + L.length + ' · ' : '') + (a.size || '') + ' · belum disimpan</small></div>' +
+        '<button type="button" class="del"><span class="material-symbols-outlined">delete</span>Hapus</button></div>' +
+        '<div class="stage">' + (pdf ? '<iframe title="PDF"></iframe>' : '<img alt="Lampiran">') + '</div>' +
+        (L.length > 1 ? '<button type="button" class="nav p" aria-label="Sebelumnya"><span class="material-symbols-outlined">chevron_left</span></button><button type="button" class="nav n" aria-label="Berikutnya"><span class="material-symbols-outlined">chevron_right</span></button>' : '') +
+        '<div class="foot">' + (pdf ? 'Pratinjau PDF' : 'Ketuk dua kali untuk memperbesar') + '</div>';
+      var st = o.querySelector('.stage');
+      if (pdf) { var f = o.querySelector('iframe'); try { var bin = atob(String(a.data).split(',')[1] || ''), u8 = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); f.src = URL.createObjectURL(new Blob([u8], { type: 'application/pdf' })); } catch (e) { f.src = a.data; } }
+      else { var im = o.querySelector('img'); im.src = a.data; im.ondblclick = function () { st.classList.toggle('zoom'); }; }
+      o.querySelector('.x').onclick = close;
+      o.querySelector('.del').onclick = function () {
+        L.splice(idx, 1); rerender(kind);
+        if (!L.length) { close(); return; }
+        if (idx >= L.length) idx = L.length - 1; paint();
+      };
+      var p = o.querySelector('.nav.p'), n = o.querySelector('.nav.n');
+      if (p) p.onclick = function () { idx = (idx - 1 + L.length) % L.length; paint(); };
+      if (n) n.onclick = function () { idx = (idx + 1) % L.length; paint(); };
+      // geser kiri/kanan untuk ganti lampiran
+      var sx = null;
+      st.addEventListener('touchstart', function (e) { sx = e.touches.length === 1 && !st.classList.contains('zoom') ? e.touches[0].clientX : null; }, { passive: true });
+      st.addEventListener('touchend', function (e) { if (sx == null || L.length < 2) return; var dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 60) { idx = (idx + (dx < 0 ? 1 : -1) + L.length) % L.length; paint(); } sx = null; });
+    }
+    paint();
+  }
+  /* Tambahkan tanda "Lihat" di tiap lampiran */
+  function mark(box) {
+    if (!box) return;
+    Array.prototype.forEach.call(box.children, function (item) {
+      if (item.tagName !== 'DIV' || item.querySelector('.kpav-hint')) return;
+      var meta = item.querySelector('.overflow-hidden');
+      if (meta) { var h = document.createElement('p'); h.className = 'kpav-hint'; h.innerHTML = '<span class="material-symbols-outlined">visibility</span>Ketuk untuk lihat'; meta.appendChild(h); }
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target; if (!t || !t.closest) return;
+    var box = t.closest('#tx-files-preview, #edit-tx-files-preview'); if (!box) return;
+    if (t.closest('button')) return; // tombol hapus (x) tetap seperti biasa
+    var item = t.closest('#tx-files-preview > div, #edit-tx-files-preview > div'); if (!item) return;
+    var idx = Array.prototype.indexOf.call(box.children, item);
+    e.preventDefault(); e.stopPropagation();
+    open(box.id === 'edit-tx-files-preview' ? 'edit' : 'new', idx);
+  }, true);
+  function watch() {
+    css();
+    ['tx-files-preview', 'edit-tx-files-preview'].forEach(function (id) {
+      var b = $(id); if (!b || b.__kpav) return; b.__kpav = true;
+      new MutationObserver(function () { mark(b); }).observe(b, { childList: true }); mark(b);
+    });
+  }
+  window.kpAttView = { open: open };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(watch, 800); }); else setTimeout(watch, 800);
+  setTimeout(watch, 2500);
+})();
+  </script>
+  <script>
 /* Kontrol Keuanganku: pengganti tampilan bawaan browser (drop down, kalender, centang, penggeser, unggah file) */
 (function () {
   if (window.__kpui) return;
