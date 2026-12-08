@@ -1550,7 +1550,8 @@
     if (!data) { el.innerHTML = '<span>Harga belum tersedia. Periksa internet lalu coba lagi.</span><button type="button" onclick="kpGoldRefresh()"><span class="material-symbols-outlined" style="font-size:15px">refresh</span>Coba lagi</button>'; return; }
     var a = vByName('ANTAM') || vendors()[0];
     var cek = checkedAt ? new Date(checkedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
-    el.innerHTML = '<span>Harga per <b>' + esc(a.date) + '</b> · sumber ' + esc(data.source || 'Galeri 24') + '</span><span>dicek ' + cek + (loading ? ' · memperbarui…' : '') + '</span>' +
+    var stale = data.updatedAt && (Date.now() - Date.parse(data.updatedAt) > 26 * 3600000);
+    el.innerHTML = '<span>Harga per <b>' + esc(a.date) + '</b>' + (stale ? ' <b style="color:#b45309">(belum diperbarui hari ini)</b>' : '') + ' · sumber ' + esc(data.source || 'Galeri 24') + '</span><span>dicek ' + cek + (loading ? ' · memperbarui…' : '') + '</span>' +
       '<button type="button" onclick="kpGoldRefresh()"><span class="material-symbols-outlined" style="font-size:15px">refresh</span>Perbarui</button>';
   }
 
@@ -1780,7 +1781,7 @@
     var beli = lm && lm.beliPerGram, dunia = du && du.perGram;
     var h = '<div class="kpg-rec">' +
       (beli ? '<div class="kpg-card gold"><div class="kpg-k">Harga beli perak Antam</div><div class="kpg-v">' + rp(beli) + ' /gr</div><div class="kpg-s">Logam Mulia · ' + esc(lm.date) + '</div></div>' : '') +
-      (dunia ? '<div class="kpg-card"><div class="kpg-k">Harga perak dunia</div><div class="kpg-v">' + rp(dunia) + ' /gr</div><div class="kpg-s">US$' + (Math.round(du.usdPerOunce * 100) / 100).toLocaleString('id-ID') + '/ons × kurs ' + rp(du.kursIdr) + ' · ' + esc(fmtDate(du.date)) + '. Belum termasuk pajak dan ongkos cetak.</div></div>' : '') +
+      (dunia ? '<div class="kpg-card"><div class="kpg-k">Estimasi harga perak dunia</div><div class="kpg-v">' + rp(dunia) + ' /gr</div><div class="kpg-s">US$' + (Math.round(du.usdPerOunce * 100) / 100).toLocaleString('id-ID') + '/ons × kurs ' + rp(du.kursIdr) + ' · ' + esc(fmtDate(du.date)) + '. Belum termasuk pajak dan ongkos cetak.</div></div>' : '') +
       '</div>';
     if (beli && dunia) h += '<p class="kpg-note">Harga beli Antam ' + pct((beli / dunia - 1) * 100) + ' di atas harga perak dunia. Selisih ini wajar karena sudah termasuk PPN dan ongkos produksi, dan menjadi gambaran berapa harga perlu naik agar balik modal.</p>';
     var buy = beli || dunia, sell = dunia || beli;
@@ -1802,7 +1803,7 @@
         '<div id="kpg-status" class="kpg-st"></div><div id="kpg-rec"></div>' +
         '<div class="kpg-tabs" id="kpg-tabs">' + TABS.map(function (t) { return '<button type="button" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
         '<div id="kpg-body" class="space-y-3"></div>' +
-        '<p class="kpg-note">Harga emas dari Galeri 24 (PT Pegadaian Galeri 24), harga perak dari harga perak dunia, diperbarui otomatis tiap jam. Harga di butik, toko emas, atau aplikasi lain bisa berbeda. Perhitungan ini simulasi, bukan saran investasi. Belilah emas secara tunai dan pastikan barangnya diterima atau tercatat atas nama Anda.</p>';
+        '<p class="kpg-note">Harga emas adalah harga referensi Galeri 24 (PT Pegadaian Galeri 24), bukan ajakan investasi. Harga perak adalah estimasi dari harga perak dunia. Keduanya diperbarui otomatis beberapa kali sehari. Harga di butik, toko emas, atau aplikasi lain bisa berbeda. Perhitungan ini simulasi, bukan saran investasi. Belilah emas secara tunai dan pastikan barangnya diterima atau tercatat atas nama Anda.</p>';
       $('kpg-tabs').addEventListener('click', function (e) { var b = e.target.closest('button[data-t]'); if (!b) return; tab = b.getAttribute('data-t'); paint(); });
       p.addEventListener('input', onInput); p.addEventListener('change', onInput);
     }
@@ -1836,6 +1837,7 @@
   }
   window.kpGoldRefresh = function () { fetchPrices(true); };
   window.kpGoldOpen = function () { try { openCalcSub('calc-sub-emas'); } catch (e) {} open(); };
+  window.kpGoldShow = function () { addCss(); build(); open(); };
   function init() { addCss(); build(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   window.addEventListener('load', init);
@@ -6221,7 +6223,7 @@
   function open(kind, idx) {
     var L = list(kind); if (!L || !L[idx]) return;
     css(); close();
-    var o = document.createElement('div'); o.id = 'kpav'; o.setAttribute('role', 'dialog');
+    var o = document.createElement('div'); o.id = 'kpav'; o.className = 'kpav-ov'; o.setAttribute('role', 'dialog');
     document.body.appendChild(o); document.addEventListener('keydown', key);
     function paint() {
       var a = L[idx]; if (!a) { close(); return; }
@@ -6279,6 +6281,67 @@
   window.kpAttView = { open: open };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(watch, 800); }); else setTimeout(watch, 800);
   setTimeout(watch, 2500);
+})();
+  </script>
+  <script>
+/* Simulasi Beli Emas & Perak untuk semua pengguna: dibuka dari Rekapitulasi "Aset Selain Uang & Zakat" (layar penuh) */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  var home = null;
+  function css() {
+    if ($('kpgp-css')) return;
+    var s = document.createElement('style'); s.id = 'kpgp-css';
+    s.textContent = [
+      '#kpgp-entry{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px;border-radius:16px;border:0;cursor:pointer;margin-bottom:14px;',
+      '  background:linear-gradient(135deg,#b45309,#f59e0b 60%,#fbbf24);color:#fff;box-shadow:0 8px 20px rgba(217,119,6,.25);position:relative;overflow:hidden}',
+      '#kpgp-entry::after{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.14)}',
+      '#kpgp-entry .ic{width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.22);display:grid;place-items:center;flex:none}',
+      '#kpgp-entry b{display:block;font-size:14px;font-weight:800}#kpgp-entry small{display:block;font-size:11px;opacity:.9;margin-top:2px}',
+      '#kpgp-entry .new{margin-left:auto;flex:none;font-size:9.5px;font-weight:800;background:#fff;color:#b45309;padding:3px 8px;border-radius:999px;position:relative;z-index:1}',
+      '#kpgp-ov{position:fixed;inset:0;z-index:9990;background:#f8fafc;display:flex;flex-direction:column}',
+      'html.dark #kpgp-ov{background:#0f172a}',
+      '#kpgp-ov .hd{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 12px;border-bottom:1px solid rgba(148,163,184,.25);background:inherit}',
+      '#kpgp-ov .hd button{width:40px;height:40px;border-radius:12px;border:0;background:rgba(148,163,184,.15);color:inherit;display:grid;place-items:center;cursor:pointer}',
+      '#kpgp-ov .hd b{font-size:15px;font-weight:800}',
+      '#kpgp-ov .bd{flex:1;overflow:auto;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 24px);-webkit-overflow-scrolling:touch}',
+      '#kpgp-ov .bd > .calc-sub-item{max-width:760px;margin:0 auto}'
+    ].join('\n');
+    document.head.appendChild(s);
+  }
+  function close() {
+    var ov = $('kpgp-ov'), p = $('calc-sub-emas');
+    if (p && home) { p.classList.add('hidden'); if (home.next && home.next.parentNode === home.parent) home.parent.insertBefore(p, home.next); else home.parent.appendChild(p); }
+    if (ov) ov.remove();
+    document.removeEventListener('keydown', key);
+  }
+  function key(e) { if (e.key === 'Escape' && $('kpgp-ov')) close(); }
+  function open() {
+    var p = $('calc-sub-emas'); if (!p) return;
+    css(); close();
+    home = { parent: p.parentNode, next: p.nextSibling };
+    var ov = document.createElement('div'); ov.id = 'kpgp-ov'; ov.setAttribute('role', 'dialog');
+    ov.innerHTML = '<div class="hd"><button type="button" aria-label="Kembali" onclick="kpGoldPubClose()"><span class="material-symbols-outlined">arrow_back</span></button><b>Simulasi Beli Emas & Perak</b></div><div class="bd"></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('.bd').appendChild(p);
+    p.classList.remove('hidden');
+    try { if (typeof kpGoldShow === 'function') kpGoldShow(); } catch (e) { console.warn('kpgoldpub', e); }
+    document.addEventListener('keydown', key);
+  }
+  function entry() {
+    var sec = $('recap-content-nonmoney'); if (!sec || $('kpgp-entry')) return;
+    css();
+    var b = document.createElement('button'); b.type = 'button'; b.id = 'kpgp-entry';
+    b.innerHTML = '<span class="ic"><span class="material-symbols-outlined">diamond</span></span>' +
+      '<span style="position:relative;z-index:1"><b>Simulasi Beli Emas & Perak</b><small>Harga emas terbaru semua merek dari Galeri 24, plus harga perak</small></span><span class="new">BARU</span>';
+    b.onclick = open;
+    sec.insertBefore(b, sec.firstChild);
+  }
+  window.kpGoldPubOpen = open;
+  window.kpGoldPubClose = close;
+  function start() { try { entry(); } catch (e) {} }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 1200); }); else setTimeout(start, 1200);
+  setTimeout(start, 3000);
 })();
   </script>
   <script>
