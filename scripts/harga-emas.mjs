@@ -72,9 +72,18 @@ async function perakDunia() {
 }
 
 async function main() {
-  const res = await fetch(URL_SUMBER, { headers: { 'User-Agent': 'Mozilla/5.0 (KeuangankuPRO harga-emas bot)', 'Accept': 'text/html' } });
-  if (!res.ok) throw new Error('Gagal mengambil ' + URL_SUMBER + ': HTTP ' + res.status);
-  const vendors = parseGaleri24(await res.text());
+  // Galeri 24 kadang menjawab HTTP 500 sesaat: coba ulang sampai 5 kali (jeda 20 detik, 40 detik, ...)
+  let html = '', lastErr = '';
+  for (let i = 0; i < 5 && !html; i++) {
+    if (i) await new Promise(r => setTimeout(r, 20000 * i));
+    try {
+      const res = await fetch(URL_SUMBER, { headers: { 'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'id-ID,id;q=0.9' } });
+      if (res.ok) html = await res.text(); else lastErr = 'HTTP ' + res.status;
+    } catch (e) { lastErr = e.message; }
+    if (!html) console.log('Percobaan ' + (i + 1) + ' gagal: ' + lastErr);
+  }
+  if (!html) throw new Error('Gagal mengambil ' + URL_SUMBER + ': ' + lastErr);
+  const vendors = parseGaleri24(html);
   if (vendors.length < 3 || !vendors.some(v => v.name === 'ANTAM')) throw new Error('Format halaman berubah, hanya ' + vendors.length + ' merek terbaca');
   let old = null;
   if (existsSync(FILE)) { try { old = JSON.parse(readFileSync(FILE, 'utf8')); } catch (e) {} }
