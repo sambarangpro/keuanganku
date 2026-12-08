@@ -6418,6 +6418,43 @@
 })();
   </script>
   <script>
+/* Tanda merah "BARU" pada ikon Rekapitulasi Aset & Emas (fitur Simulasi Beli Emas & Perak) sampai 8 Januari 2027 */
+(function () {
+  'use strict';
+  var UNTIL = Date.parse('2027-01-08T00:00:00+08:00');
+  var TARGETS = ["openRecapModal('nonmoney')"];
+  function css() {
+    if (document.getElementById('kpnb-css')) return;
+    var s = document.createElement('style'); s.id = 'kpnb-css';
+    s.textContent = '.kpnb-host{position:relative;overflow:visible!important}' +
+      '.kpnb{position:absolute;top:-7px;right:-12px;z-index:3;background:#e11d48;color:#fff;font-size:8.5px;font-weight:900;letter-spacing:.04em;line-height:1;padding:3px 5px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(225,29,72,.4);pointer-events:none;white-space:nowrap}' +
+      'html.dark .kpnb{border-color:#1e293b}';
+    document.head.appendChild(s);
+  }
+  function apply() {
+    if (Date.now() >= UNTIL) { Array.prototype.forEach.call(document.querySelectorAll('.kpnb'), function (b) { b.remove(); }); return; }
+    css();
+    TARGETS.forEach(function (oc) {
+      Array.prototype.forEach.call(document.querySelectorAll('[onclick="' + oc + '"]'), function (tile) {
+        var box = tile.querySelector('.w-10.h-10, .rounded-xl, .kpclr-ico') || tile;
+        if (box.querySelector('.kpnb')) return;
+        box.classList.add('kpnb-host');
+        var b = document.createElement('span'); b.className = 'kpnb'; b.textContent = 'BARU'; box.appendChild(b);
+      });
+    });
+  }
+  function wrap() {
+    var f = window.renderDashboard; if (typeof f !== 'function' || f.__kpnb) return;
+    var w = function () { var r = f.apply(this, arguments); try { setTimeout(apply, 50); } catch (e) {} return r; };
+    for (var k in f) w[k] = f[k]; w.__kpnb = true; window.renderDashboard = w;
+  }
+  function start() { wrap(); apply(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 1500); }); else setTimeout(start, 1500);
+  setTimeout(start, 3500);
+  setInterval(apply, 5000);
+})();
+  </script>
+  <script>
 /* Kontrol Keuanganku: pengganti tampilan bawaan browser (drop down, kalender, centang, penggeser, unggah file) */
 (function () {
   if (window.__kpui) return;
