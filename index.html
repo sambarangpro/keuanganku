@@ -6517,6 +6517,143 @@
 })();
   </script>
   <script>
+/* Akses cepat "Catat Transaksi" (dari menu tekan-lama ikon aplikasi): form ringkas tanpa PIN, saldo & riwayat tetap tertutup */
+(function () {
+  'use strict';
+  var on = /[?&]quick=tx\b/.test(location.search) || /#quick-tx\b/.test(location.hash);
+  if (!on) return;
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  var type = 'Spending';
+  function css() {
+    if ($('kpq-css')) return;
+    var s = document.createElement('style'); s.id = 'kpq-css';
+    s.textContent = [
+      '#kpq{position:fixed;inset:0;z-index:2147483000;background:#f8fafc;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0f172a}',
+      'html.dark #kpq{background:#0f172a;color:#e2e8f0}',
+      '#kpq .hd{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 14px) 16px 12px}',
+      '#kpq .hd .lg{width:38px;height:38px;border-radius:12px;background:#2563eb;color:#fff;display:grid;place-items:center}',
+      '#kpq .hd b{font-size:16px;font-weight:800;display:block}#kpq .hd small{font-size:11px;color:#64748b}',
+      '#kpq .bd{flex:1;overflow:auto;padding:6px 16px 20px;display:flex;flex-direction:column;gap:14px;max-width:520px;width:100%;margin:0 auto}',
+      '#kpq .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
+      '#kpq .seg button{padding:12px;border-radius:14px;border:1.5px solid #e2e8f0;background:#fff;font-weight:800;font-size:14px;color:#475569;display:flex;align-items:center;justify-content:center;gap:6px}',
+      'html.dark #kpq .seg button{background:#1e293b;border-color:#334155;color:#cbd5e1}',
+      '#kpq .seg button.on.out{background:#fef2f2;border-color:#ef4444;color:#dc2626}',
+      '#kpq .seg button.on.in{background:#f0fdf4;border-color:#22c55e;color:#16a34a}',
+      '#kpq label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#64748b;display:block;margin-bottom:6px}',
+      '#kpq input,#kpq select{width:100%;padding:13px 14px;border-radius:14px;border:1.5px solid #e2e8f0;background:#fff;font-size:15px;color:inherit;outline:none}',
+      'html.dark #kpq input,html.dark #kpq select{background:#1e293b;border-color:#334155}',
+      '#kpq input:focus,#kpq select:focus{border-color:#2563eb}',
+      '#kpq .amt{position:relative}#kpq .amt span{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-weight:800;color:#94a3b8;font-size:18px}',
+      '#kpq .amt input{padding-left:46px;font-size:24px;font-weight:800}',
+      '#kpq .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
+      '#kpq .ft{padding:12px 16px calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;flex-direction:column;gap:8px;max-width:520px;width:100%;margin:0 auto}',
+      '#kpq .save{padding:15px;border-radius:16px;border:0;background:#2563eb;color:#fff;font-size:16px;font-weight:800}',
+      '#kpq .save:disabled{opacity:.6}',
+      '#kpq .ghost{padding:12px;border-radius:14px;border:0;background:transparent;color:#2563eb;font-weight:800;font-size:14px}',
+      '#kpq .msg{font-size:12.5px;padding:10px 12px;border-radius:12px;display:none}',
+      '#kpq .msg.err{display:block;background:#fef2f2;color:#b91c1c}',
+      '#kpq .done{display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:24px}',
+      '#kpq .done .ok{width:72px;height:72px;border-radius:50%;background:#dcfce7;color:#16a34a;display:grid;place-items:center}',
+      '#kpq .done .ok .material-symbols-outlined{font-size:42px}',
+      '#kpq .done b{font-size:18px}#kpq .done p{font-size:13px;color:#64748b;margin:0}',
+      '#kpq.saved .bd,#kpq.saved .ft.form{display:none}#kpq.saved .done{display:flex}',
+      '#kpq .ft.after{display:none}#kpq.saved .ft.after{display:flex}'
+    ].join('\n');
+    document.head.appendChild(s);
+  }
+  function setSel(id, v) {
+    var s = $(id); if (!s) return false;
+    var ok = Array.prototype.some.call(s.options, function (o) { return o.value === v; });
+    if (!ok) return false;
+    s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); return true;
+  }
+  function opts(id, skip) {
+    var s = $(id); if (!s) return [];
+    return Array.prototype.filter.call(s.options, function (o) { return o.value && !/not applicable|^--/i.test(o.value + ' ' + o.textContent) && (!skip || !skip.test(o.value)); })
+      .map(function (o) { return [o.value, o.textContent.trim()]; });
+  }
+  function fill() {
+    // isi pilihan kategori & akun dari form transaksi asli sesuai jenis
+    setSel('tx-cashflow', type);
+    var cats = opts('tx-category'), accs = opts(type === 'Income' ? 'tx-ke' : 'tx-dari');
+    $('kpq-cat').innerHTML = '<option value="">Pilih kategori</option>' + cats.map(function (c) { return '<option value="' + esc(c[0]) + '">' + esc(c[1]) + '</option>'; }).join('');
+    $('kpq-acc').innerHTML = '<option value="">Pilih akun</option>' + accs.map(function (c) { return '<option value="' + esc(c[0]) + '">' + esc(c[1]) + '</option>'; }).join('');
+    try { var last = localStorage.getItem('KP_QUICK_ACC_' + type); if (last && accs.some(function (a) { return a[0] === last; })) $('kpq-acc').value = last; } catch (e) {}
+    $('kpq-acc-l').textContent = type === 'Income' ? 'Masuk ke akun' : 'Bayar dari akun';
+    Array.prototype.forEach.call(document.querySelectorAll('#kpq .seg button'), function (b) { b.classList.toggle('on', b.getAttribute('data-t') === type); });
+  }
+  function fmt(el) { var d = el.value.replace(/\D/g, '').replace(/^0+/, ''); el.value = d ? Number(d).toLocaleString('id-ID') : ''; }
+  function err(t) { var m = $('kpq-msg'); m.textContent = t; m.className = 'msg err'; }
+  async function save() {
+    var amt = Number($('kpq-amt').value.replace(/\D/g, '')) || 0, name = $('kpq-name').value.trim(), cat = $('kpq-cat').value, acc = $('kpq-acc').value, dt = $('kpq-date').value || today();
+    $('kpq-msg').className = 'msg';
+    if (!(amt > 0)) return err('Isi nominalnya dulu.');
+    if (!cat) return err('Pilih kategorinya.');
+    if (!acc) return err('Pilih akunnya.');
+    var btn = $('kpq-save'); btn.disabled = true; btn.textContent = 'Menyimpan...';
+    try {
+      setSel('tx-cashflow', type);
+      $('tx-date').value = dt;
+      $('tx-name').value = name || cat;
+      var a = $('tx-amount'); a.value = amt.toLocaleString('id-ID');
+      setSel('tx-category', cat);
+      if (type === 'Income') setSel('tx-ke', acc); else setSel('tx-dari', acc);
+      var before = (globalData.recentHistory || []).length;
+      await submitTransaction({ preventDefault: function () {} });
+      try { closeSuccessModal(); } catch (e) {}
+      if ((globalData.recentHistory || []).length <= before) throw new Error('belum tersimpan');
+      try { localStorage.setItem('KP_QUICK_ACC_' + type, acc); } catch (e) {}
+      $('kpq-done-t').textContent = (type === 'Income' ? 'Pemasukan' : 'Pengeluaran') + ' Rp ' + amt.toLocaleString('id-ID') + ' tersimpan';
+      $('kpq').classList.add('saved');
+    } catch (e) { err('Transaksi belum tersimpan. Coba lagi, atau masuk aplikasi untuk mencatat.'); }
+    btn.disabled = false; btn.textContent = 'Simpan Transaksi';
+  }
+  function reset() {
+    $('kpq').classList.remove('saved'); $('kpq-amt').value = ''; $('kpq-name').value = ''; $('kpq-cat').value = ''; $('kpq-date').value = today(); fill();
+    setTimeout(function () { try { $('kpq-amt').focus(); } catch (e) {} }, 100);
+  }
+  function exit() {
+    var o = $('kpq'); if (o) o.remove();
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  }
+  function build() {
+    if ($('kpq')) return;
+    css();
+    var o = document.createElement('div'); o.id = 'kpq';
+    o.innerHTML = '<div class="hd"><div class="lg"><span class="material-symbols-outlined">bolt</span></div><div><b>Catat Cepat</b><small>Saldo & riwayat tetap terkunci</small></div></div>' +
+      '<div class="bd">' +
+      '<div class="seg"><button type="button" class="out" data-t="Spending"><span class="material-symbols-outlined">south_east</span>Pengeluaran</button><button type="button" class="in" data-t="Income"><span class="material-symbols-outlined">north_east</span>Pemasukan</button></div>' +
+      '<div><label>Nominal</label><div class="amt"><span>Rp</span><input id="kpq-amt" inputmode="numeric" autocomplete="off" placeholder="0" data-kp-native="1"></div></div>' +
+      '<div><label>Keterangan</label><input id="kpq-name" placeholder="Misal: Makan siang" maxlength="70" data-kp-native="1"></div>' +
+      '<div><label>Kategori</label><select data-kp-native="1" id="kpq-cat"></select></div>' +
+      '<div class="row"><div><label id="kpq-acc-l">Bayar dari akun</label><select data-kp-native="1" id="kpq-acc"></select></div><div><label>Tanggal</label><input id="kpq-date" type="date" data-kp-native="1"></div></div>' +
+      '<div id="kpq-msg" class="msg"></div></div>' +
+      '<div class="ft form"><button type="button" class="save" id="kpq-save">Simpan Transaksi</button><button type="button" class="ghost" id="kpq-login">Masuk aplikasi</button></div>' +
+      '<div class="done"><div class="ok"><span class="material-symbols-outlined">check</span></div><b id="kpq-done-t">Tersimpan</b><p>Transaksi sudah masuk ke catatan dan saldo akun.</p></div>' +
+      '<div class="ft after"><button type="button" class="save" id="kpq-again">Catat lagi</button><button type="button" class="ghost" id="kpq-login2">Masuk aplikasi</button></div>';
+    document.body.appendChild(o);
+    o.querySelector('.seg').onclick = function (e) { var b = e.target.closest('button[data-t]'); if (!b) return; type = b.getAttribute('data-t'); fill(); };
+    $('kpq-amt').oninput = function () { fmt(this); };
+    $('kpq-date').value = today();
+    $('kpq-save').onclick = save;
+    $('kpq-again').onclick = reset;
+    $('kpq-login').onclick = $('kpq-login2').onclick = exit;
+    fill();
+    setTimeout(function () { try { $('kpq-amt').focus(); } catch (e) {} }, 300);
+  }
+  /* tunggu form transaksi asli & data siap (aplikasi tetap memuat di belakang layar PIN) */
+  var n = 0;
+  function wait() {
+    var ready = $('tx-cashflow') && typeof submitTransaction === 'function' && typeof globalData !== 'undefined' && globalData && globalData.accounts;
+    if (!ready && n++ < 300) { setTimeout(wait, 100); return; }
+    if (ready) build();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(wait, 50); }); else setTimeout(wait, 50);
+})();
+  </script>
+  <script>
 /* Kontrol Keuanganku: pengganti tampilan bawaan browser (drop down, kalender, centang, penggeser, unggah file) */
 (function () {
   if (window.__kpui) return;
