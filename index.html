@@ -6530,6 +6530,9 @@
   var st = document.createElement('style'); st.id = 'kpq-css';
   st.textContent = [
     'html.kpq-mode #splash-screen{opacity:0!important;pointer-events:none!important}',
+    /* penutup polos sejak layar pertama tampil, agar Beranda/PIN tidak sempat terlihat sebelum form siap */
+    'html.kpq-mode body::after{content:"Menyiapkan form transaksi...";position:fixed;inset:0;z-index:2147482990;background:#f8fafc;display:flex;align-items:center;justify-content:center;color:#64748b;font:600 13px Inter,system-ui,sans-serif}',
+    'html.dark.kpq-mode body::after{background:#0f172a;color:#94a3b8}',
     '#kpq{position:fixed;inset:0;z-index:2147483000;background:#f8fafc;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0f172a}',
     'html.dark #kpq{background:#0f172a;color:#e2e8f0}',
     '#kpq .hd{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 10px;border-bottom:1px solid rgba(148,163,184,.25)}',
