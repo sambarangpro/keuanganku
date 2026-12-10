@@ -6607,7 +6607,17 @@
     if (!ready && n++ < 400) { setTimeout(wait, 75); return; }
     if (ready) { wrapSubmit(); mountForm(); }
   }
-  function start() { build(); muteBio(); wait(); }
+  /* muat data langsung saat halaman siap, tanpa menunggu semua gambar/font/skrip luar selesai (window.onload) */
+  function earlyLoad() {
+    try {
+      if (typeof loadStorageData !== 'function' || window.__kpqLoaded) return;
+      window.__kpqLoaded = true;
+      loadStorageData();
+      var orig = window.loadStorageData;
+      window.loadStorageData = function () { window.loadStorageData = orig; }; /* lewati pemuatan kedua dari window.onload */
+    } catch (e) { console.warn('kpquick earlyLoad', e); }
+  }
+  function start() { build(); muteBio(); earlyLoad(); wait(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
   </script>
