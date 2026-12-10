@@ -6517,140 +6517,98 @@
 })();
   </script>
   <script>
-/* Akses cepat "Catat Transaksi" (dari menu tekan-lama ikon aplikasi): form ringkas tanpa PIN, saldo & riwayat tetap tertutup */
+/* Akses cepat "Catat Transaksi" (menu tekan-lama ikon aplikasi): form transaksi yang sama dengan di dalam aplikasi, tanpa PIN.
+   Saldo, riwayat & menu lain tetap tertutup layar PIN. */
 (function () {
   'use strict';
   var on = /[?&]quick=tx\b/.test(location.search) || /#quick-tx\b/.test(location.hash);
   if (!on) return;
+  window.__kpQuick = true;
+  var root = document.documentElement; root.classList.add('kpq-mode');
   function $(id) { return document.getElementById(id); }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-  var type = 'Spending';
-  function css() {
-    if ($('kpq-css')) return;
-    var s = document.createElement('style'); s.id = 'kpq-css';
-    s.textContent = [
-      '#kpq{position:fixed;inset:0;z-index:2147483000;background:#f8fafc;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0f172a}',
-      'html.dark #kpq{background:#0f172a;color:#e2e8f0}',
-      '#kpq .hd{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 14px) 16px 12px}',
-      '#kpq .hd .lg{width:38px;height:38px;border-radius:12px;background:#2563eb;color:#fff;display:grid;place-items:center}',
-      '#kpq .hd b{font-size:16px;font-weight:800;display:block}#kpq .hd small{font-size:11px;color:#64748b}',
-      '#kpq .bd{flex:1;overflow:auto;padding:6px 16px 20px;display:flex;flex-direction:column;gap:14px;max-width:520px;width:100%;margin:0 auto}',
-      '#kpq .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}',
-      '#kpq .seg button{padding:12px;border-radius:14px;border:1.5px solid #e2e8f0;background:#fff;font-weight:800;font-size:14px;color:#475569;display:flex;align-items:center;justify-content:center;gap:6px}',
-      'html.dark #kpq .seg button{background:#1e293b;border-color:#334155;color:#cbd5e1}',
-      '#kpq .seg button.on.out{background:#fef2f2;border-color:#ef4444;color:#dc2626}',
-      '#kpq .seg button.on.in{background:#f0fdf4;border-color:#22c55e;color:#16a34a}',
-      '#kpq label{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#64748b;display:block;margin-bottom:6px}',
-      '#kpq input,#kpq select{width:100%;padding:13px 14px;border-radius:14px;border:1.5px solid #e2e8f0;background:#fff;font-size:15px;color:inherit;outline:none}',
-      'html.dark #kpq input,html.dark #kpq select{background:#1e293b;border-color:#334155}',
-      '#kpq input:focus,#kpq select:focus{border-color:#2563eb}',
-      '#kpq .amt{position:relative}#kpq .amt span{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-weight:800;color:#94a3b8;font-size:18px}',
-      '#kpq .amt input{padding-left:46px;font-size:24px;font-weight:800}',
-      '#kpq .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
-      '#kpq .ft{padding:12px 16px calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;flex-direction:column;gap:8px;max-width:520px;width:100%;margin:0 auto}',
-      '#kpq .save{padding:15px;border-radius:16px;border:0;background:#2563eb;color:#fff;font-size:16px;font-weight:800}',
-      '#kpq .save:disabled{opacity:.6}',
-      '#kpq .ghost{padding:12px;border-radius:14px;border:0;background:transparent;color:#2563eb;font-weight:800;font-size:14px}',
-      '#kpq .msg{font-size:12.5px;padding:10px 12px;border-radius:12px;display:none}',
-      '#kpq .msg.err{display:block;background:#fef2f2;color:#b91c1c}',
-      '#kpq .done{display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:24px}',
-      '#kpq .done .ok{width:72px;height:72px;border-radius:50%;background:#dcfce7;color:#16a34a;display:grid;place-items:center}',
-      '#kpq .done .ok .material-symbols-outlined{font-size:42px}',
-      '#kpq .done b{font-size:18px}#kpq .done p{font-size:13px;color:#64748b;margin:0}',
-      '#kpq.saved .bd,#kpq.saved .ft.form{display:none}#kpq.saved .done{display:flex}',
-      '#kpq .ft.after{display:none}#kpq.saved .ft.after{display:flex}'
-    ].join('\n');
-    document.head.appendChild(s);
-  }
-  function setSel(id, v) {
-    var s = $(id); if (!s) return false;
-    var ok = Array.prototype.some.call(s.options, function (o) { return o.value === v; });
-    if (!ok) return false;
-    s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); return true;
-  }
-  function opts(id, skip) {
-    var s = $(id); if (!s) return [];
-    return Array.prototype.filter.call(s.options, function (o) { return o.value && !/not applicable|^--/i.test(o.value + ' ' + o.textContent) && (!skip || !skip.test(o.value)); })
-      .map(function (o) { return [o.value, o.textContent.trim()]; });
-  }
-  function fill() {
-    // isi pilihan kategori & akun dari form transaksi asli sesuai jenis
-    setSel('tx-cashflow', type);
-    var cats = opts('tx-category'), accs = opts(type === 'Income' ? 'tx-ke' : 'tx-dari');
-    $('kpq-cat').innerHTML = '<option value="">Pilih kategori</option>' + cats.map(function (c) { return '<option value="' + esc(c[0]) + '">' + esc(c[1]) + '</option>'; }).join('');
-    $('kpq-acc').innerHTML = '<option value="">Pilih akun</option>' + accs.map(function (c) { return '<option value="' + esc(c[0]) + '">' + esc(c[1]) + '</option>'; }).join('');
-    try { var last = localStorage.getItem('KP_QUICK_ACC_' + type); if (last && accs.some(function (a) { return a[0] === last; })) $('kpq-acc').value = last; } catch (e) {}
-    $('kpq-acc-l').textContent = type === 'Income' ? 'Masuk ke akun' : 'Bayar dari akun';
-    Array.prototype.forEach.call(document.querySelectorAll('#kpq .seg button'), function (b) { b.classList.toggle('on', b.getAttribute('data-t') === type); });
-  }
-  function fmt(el) { var d = el.value.replace(/\D/g, '').replace(/^0+/, ''); el.value = d ? Number(d).toLocaleString('id-ID') : ''; }
-  function err(t) { var m = $('kpq-msg'); m.textContent = t; m.className = 'msg err'; }
-  async function save() {
-    var amt = Number($('kpq-amt').value.replace(/\D/g, '')) || 0, name = $('kpq-name').value.trim(), cat = $('kpq-cat').value, acc = $('kpq-acc').value, dt = $('kpq-date').value || today();
-    $('kpq-msg').className = 'msg';
-    if (!(amt > 0)) return err('Isi nominalnya dulu.');
-    if (!cat) return err('Pilih kategorinya.');
-    if (!acc) return err('Pilih akunnya.');
-    var btn = $('kpq-save'); btn.disabled = true; btn.textContent = 'Menyimpan...';
-    try {
-      setSel('tx-cashflow', type);
-      $('tx-date').value = dt;
-      $('tx-name').value = name || cat;
-      var a = $('tx-amount'); a.value = amt.toLocaleString('id-ID');
-      setSel('tx-category', cat);
-      if (type === 'Income') setSel('tx-ke', acc); else setSel('tx-dari', acc);
-      var before = (globalData.recentHistory || []).length;
-      await submitTransaction({ preventDefault: function () {} });
-      try { closeSuccessModal(); } catch (e) {}
-      if ((globalData.recentHistory || []).length <= before) throw new Error('belum tersimpan');
-      try { localStorage.setItem('KP_QUICK_ACC_' + type, acc); } catch (e) {}
-      $('kpq-done-t').textContent = (type === 'Income' ? 'Pemasukan' : 'Pengeluaran') + ' Rp ' + amt.toLocaleString('id-ID') + ' tersimpan';
-      $('kpq').classList.add('saved');
-    } catch (e) { err('Transaksi belum tersimpan. Coba lagi, atau masuk aplikasi untuk mencatat.'); }
-    btn.disabled = false; btn.textContent = 'Simpan Transaksi';
-  }
-  function reset() {
-    $('kpq').classList.remove('saved'); $('kpq-amt').value = ''; $('kpq-name').value = ''; $('kpq-cat').value = ''; $('kpq-date').value = today(); fill();
-    setTimeout(function () { try { $('kpq-amt').focus(); } catch (e) {} }, 100);
-  }
-  function exit() {
-    var o = $('kpq'); if (o) o.remove();
-    try { history.replaceState(null, '', location.pathname); } catch (e) {}
-  }
+  /* sembunyikan layar PIN sejak awal supaya tidak sempat terlihat */
+  var st = document.createElement('style'); st.id = 'kpq-css';
+  st.textContent = [
+    'html.kpq-mode #splash-screen{opacity:0!important;pointer-events:none!important}',
+    '#kpq{position:fixed;inset:0;z-index:2147483000;background:#f8fafc;display:flex;flex-direction:column;font-family:Inter,system-ui,sans-serif;color:#0f172a}',
+    'html.dark #kpq{background:#0f172a;color:#e2e8f0}',
+    '#kpq .hd{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 10px;border-bottom:1px solid rgba(148,163,184,.25)}',
+    '#kpq .hd .lg{width:36px;height:36px;border-radius:11px;background:#2563eb;color:#fff;display:grid;place-items:center;flex:none}',
+    '#kpq .hd b{font-size:15px;font-weight:800;display:block}#kpq .hd small{font-size:11px;color:#64748b}',
+    '#kpq .hd .in{margin-left:auto;border:0;background:rgba(37,99,235,.1);color:#2563eb;font-weight:800;font-size:12.5px;padding:8px 12px;border-radius:12px}',
+    '#kpq .bd{flex:1;overflow:auto;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 24px);-webkit-overflow-scrolling:touch}',
+    '#kpq .bd > form{max-width:640px;margin:0 auto}',
+    '#kpq .ld{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#64748b;font-size:13px}',
+    '#kpq .sp{width:34px;height:34px;border-radius:50%;border:3px solid rgba(37,99,235,.2);border-top-color:#2563eb;animation:kpqS 0.8s linear infinite}@keyframes kpqS{to{transform:rotate(360deg)}}',
+    '#kpq .done{display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;padding:24px}',
+    '#kpq .done .ok{width:72px;height:72px;border-radius:50%;background:#dcfce7;color:#16a34a;display:grid;place-items:center}',
+    '#kpq .done .ok .material-symbols-outlined{font-size:42px}',
+    '#kpq .done b{font-size:18px}#kpq .done p{font-size:13px;color:#64748b;margin:0}',
+    '#kpq .done .btns{display:flex;flex-direction:column;gap:8px;width:100%;max-width:360px;margin-top:14px}',
+    '#kpq .done .btns button{padding:14px;border-radius:16px;border:0;font-size:15px;font-weight:800}',
+    '#kpq .done .again{background:#2563eb;color:#fff}#kpq .done .go{background:transparent;color:#2563eb}',
+    '#kpq.saved .bd{display:none}#kpq.saved .done{display:flex}'
+  ].join('\n');
+  (document.head || root).appendChild(st);
+
+  var home = null, wrapped = false;
   function build() {
     if ($('kpq')) return;
-    css();
     var o = document.createElement('div'); o.id = 'kpq';
-    o.innerHTML = '<div class="hd"><div class="lg"><span class="material-symbols-outlined">bolt</span></div><div><b>Catat Cepat</b><small>Saldo & riwayat tetap terkunci</small></div></div>' +
-      '<div class="bd">' +
-      '<div class="seg"><button type="button" class="out" data-t="Spending"><span class="material-symbols-outlined">south_east</span>Pengeluaran</button><button type="button" class="in" data-t="Income"><span class="material-symbols-outlined">north_east</span>Pemasukan</button></div>' +
-      '<div><label>Nominal</label><div class="amt"><span>Rp</span><input id="kpq-amt" inputmode="numeric" autocomplete="off" placeholder="0" data-kp-native="1"></div></div>' +
-      '<div><label>Keterangan</label><input id="kpq-name" placeholder="Misal: Makan siang" maxlength="70" data-kp-native="1"></div>' +
-      '<div><label>Kategori</label><select data-kp-native="1" id="kpq-cat"></select></div>' +
-      '<div class="row"><div><label id="kpq-acc-l">Bayar dari akun</label><select data-kp-native="1" id="kpq-acc"></select></div><div><label>Tanggal</label><input id="kpq-date" type="date" data-kp-native="1"></div></div>' +
-      '<div id="kpq-msg" class="msg"></div></div>' +
-      '<div class="ft form"><button type="button" class="save" id="kpq-save">Simpan Transaksi</button><button type="button" class="ghost" id="kpq-login">Masuk aplikasi</button></div>' +
-      '<div class="done"><div class="ok"><span class="material-symbols-outlined">check</span></div><b id="kpq-done-t">Tersimpan</b><p>Transaksi sudah masuk ke catatan dan saldo akun.</p></div>' +
-      '<div class="ft after"><button type="button" class="save" id="kpq-again">Catat lagi</button><button type="button" class="ghost" id="kpq-login2">Masuk aplikasi</button></div>';
+    o.innerHTML = '<div class="hd"><div class="lg"><span class="material-symbols-outlined">bolt</span></div><div><b>Catat Transaksi</b><small>Saldo & riwayat tetap terkunci PIN</small></div><button type="button" class="in" id="kpq-login">Masuk aplikasi</button></div>' +
+      '<div class="bd"><div class="ld"><div class="sp"></div>Menyiapkan form…</div></div>' +
+      '<div class="done"><div class="ok"><span class="material-symbols-outlined">check</span></div><b id="kpq-done-t">Transaksi tersimpan</b><p>Sudah masuk ke catatan dan saldo akun.</p>' +
+      '<div class="btns"><button type="button" class="again" id="kpq-again">Catat lagi</button><button type="button" class="go" id="kpq-login2">Masuk aplikasi</button></div></div>';
     document.body.appendChild(o);
-    o.querySelector('.seg').onclick = function (e) { var b = e.target.closest('button[data-t]'); if (!b) return; type = b.getAttribute('data-t'); fill(); };
-    $('kpq-amt').oninput = function () { fmt(this); };
-    $('kpq-date').value = today();
-    $('kpq-save').onclick = save;
-    $('kpq-again').onclick = reset;
     $('kpq-login').onclick = $('kpq-login2').onclick = exit;
-    fill();
-    setTimeout(function () { try { $('kpq-amt').focus(); } catch (e) {} }, 300);
+    $('kpq-again').onclick = function () { $('kpq').classList.remove('saved'); try { $('kpq').querySelector('.bd').scrollTop = 0; } catch (e) {} };
   }
-  /* tunggu form transaksi asli & data siap (aplikasi tetap memuat di belakang layar PIN) */
+  function exit() {
+    var f = $('tx-form');
+    if (f && home) { if (home.next && home.next.parentNode === home.parent) home.parent.insertBefore(f, home.next); else home.parent.appendChild(f); }
+    var o = $('kpq'); if (o) o.remove();
+    root.classList.remove('kpq-mode'); window.__kpQuick = false;
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    try { var p = $('bumper-pin-input'); if (p) p.focus(); } catch (e) {}
+  }
+  function mountForm() {
+    var f = $('tx-form'), bd = $('kpq') && $('kpq').querySelector('.bd'); if (!f || !bd) return false;
+    home = { parent: f.parentNode, next: f.nextSibling };
+    bd.innerHTML = ''; bd.appendChild(f);
+    try { if (typeof populateFormDropdowns === 'function') populateFormDropdowns(); } catch (e) {}
+    try { var d = $('tx-date'); if (d && !d.value && typeof getLocalDateStr === 'function') d.value = getLocalDateStr(); } catch (e) {}
+    try { if (window.kpStruk && kpStruk.mount) kpStruk.mount(); } catch (e) {}
+    return true;
+  }
+  function wrapSubmit() {
+    var f = window.submitTransaction; if (wrapped || typeof f !== 'function') return; wrapped = true;
+    var w = async function () {
+      var before = (globalData.recentHistory || []).length, amt = ($('tx-amount') || {}).value || '', cf = ($('tx-cashflow') || {}).value || '';
+      var r = await f.apply(this, arguments);
+      if (window.__kpQuick && (globalData.recentHistory || []).length > before) {
+        try { closeSuccessModal(); } catch (e) {}
+        var t = $('kpq-done-t'); if (t) t.textContent = (cf === 'Income' ? 'Pemasukan' : cf === 'Spending' ? 'Pengeluaran' : 'Transaksi') + (amt ? ' Rp ' + amt : '') + ' tersimpan';
+        $('kpq').classList.add('saved');
+      }
+      return r;
+    };
+    for (var k in f) w[k] = f[k]; window.submitTransaction = w;
+  }
+  /* jangan munculkan sidik jari/Face ID otomatis selama di layar Catat Transaksi */
+  function muteBio() {
+    var f = window.loginWithBiometrics; if (typeof f !== 'function' || f.__kpq) return;
+    var w = function (auto) { if (window.__kpQuick && auto) return; return f.apply(this, arguments); };
+    for (var k in f) w[k] = f[k]; w.__kpq = true; window.loginWithBiometrics = w;
+  }
   var n = 0;
   function wait() {
-    var ready = $('tx-cashflow') && typeof submitTransaction === 'function' && typeof globalData !== 'undefined' && globalData && globalData.accounts;
-    if (!ready && n++ < 300) { setTimeout(wait, 100); return; }
-    if (ready) build();
+    muteBio();
+    var ready = $('tx-form') && typeof submitTransaction === 'function' && typeof globalData !== 'undefined' && globalData && globalData.accounts && $('tx-cashflow');
+    if (!ready && n++ < 400) { setTimeout(wait, 75); return; }
+    if (ready) { wrapSubmit(); mountForm(); }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(wait, 50); }); else setTimeout(wait, 50);
+  function start() { build(); muteBio(); wait(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
   </script>
   <script>
@@ -7978,11 +7936,26 @@
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js" defer></script>
+  <script>
+  /* Library berat dimuat hanya saat fiturnya dipakai (PDF, foto HEIC, QR) agar aplikasi & layar PIN cepat siap */
+  window.kpLib = (function () {
+    var SRC = { pdf: 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js', heic: 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js',
+      qrcode: 'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js', qrscan: 'https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js' };
+    var READY = { pdf: function () { return typeof html2pdf !== 'undefined'; }, heic: function () { return !!window.heic2any; }, qrcode: function () { return typeof QRCode !== 'undefined'; }, qrscan: function () { return typeof Html5Qrcode !== 'undefined'; } };
+    var P = {};
+    function need(k) {
+      if (READY[k] && READY[k]()) return Promise.resolve(true);
+      if (P[k]) return P[k];
+      P[k] = new Promise(function (res, rej) {
+        var s = document.createElement('script'); s.src = SRC[k]; s.async = true;
+        s.onload = function () { res(true); }; s.onerror = function () { P[k] = null; rej(new Error('Gagal memuat ' + k)); };
+        document.head.appendChild(s);
+      });
+      return P[k];
+    }
+    return { need: need };
+  })();
+  </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet"/>
@@ -13441,6 +13414,7 @@
       // 3. Render QR Code (lebih besar)
       if (qrContainer) {
         qrContainer.innerHTML = '';
+        try { await kpLib.need('qrcode'); } catch (eLib) {}
         try {
           if (typeof QRCode !== 'undefined') {
             new QRCode(qrContainer, {
@@ -13707,6 +13681,7 @@
 
       let qrContainer = document.getElementById('pair-qrcode-container');
       if (!qrContainer) return;
+      if (typeof QRCode === 'undefined' && window.kpLib) { kpLib.need('qrcode').then(regeneratePairQrCode, function () {}); return; }
       qrContainer.innerHTML = '';
 
       try {
@@ -13804,7 +13779,7 @@
       if (modal) modal.classList.add('hidden');
     }
 
-    async function startQrCamera() {
+    async function startQrCamera() { try { await kpLib.need('qrscan'); } catch (eLib) {}
       let statusEl = document.getElementById('qr-scan-status');
       try {
         if (typeof Html5Qrcode === 'undefined') {
@@ -13864,7 +13839,7 @@
       startQrCamera();
     }
 
-    async function handleDirectQrUpload(inputEl) {
+    async function handleDirectQrUpload(inputEl) { try { await kpLib.need('qrscan'); } catch (eLib) {}
       if (!inputEl || !inputEl.files || inputEl.files.length === 0) return;
       let file = inputEl.files[0];
       showSyncToast("Menganalisis gambar barcode...");
@@ -13892,7 +13867,7 @@
       inputEl.value = '';
     }
 
-    async function handleQrImageUpload(inputEl) {
+    async function handleQrImageUpload(inputEl) { try { await kpLib.need('qrscan'); } catch (eLib) {}
       if (!inputEl || !inputEl.files || inputEl.files.length === 0) return;
       let file = inputEl.files[0];
       let statusEl = document.getElementById('qr-scan-status');
@@ -18542,6 +18517,7 @@ function formatReadableSheets(ss, parsed) {
 
     // FUNGSI LAINNYA
     function downloadHistoryPDF() {
+      if (typeof html2pdf === 'undefined' && window.kpLib) { kpLib.need('pdf').then(downloadHistoryPDF, function () { alert('Gagal memuat alat PDF. Periksa internet lalu coba lagi.'); }); return; }
       let element = document.getElementById('report-printable-area');
       let opt = { margin: 10, filename: 'Riwayat_Transaksi.pdf', image: { type: 'jpeg', quality: 0.98 }, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' } };
       html2pdf().set(opt).from(element).save();
@@ -21584,7 +21560,7 @@ function formatReadableSheets(ss, parsed) {
 
       // Handle Image (JPG, PNG, HEIC, WebP) - Kompresi cerdas dioptimalkan untuk bukti bayar
       let blobToProcess = file;
-      if (isHeic && window.heic2any) {
+      if (isHeic && (window.heic2any || (window.kpLib && await kpLib.need('heic').then(function () { return true; }, function () { return false; })))) {
         try {
           let convertedBlob = await heic2any({ blob: file, toType: "image/jpeg", quality: 0.65 });
           blobToProcess = Array.isArray(convertedBlob) ? convertedBlob[0] : convertedBlob;
