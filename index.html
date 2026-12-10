@@ -6455,6 +6455,68 @@
 })();
   </script>
   <script>
+/* Rapikan Tren Saldo & Kalender Transaksi di layar lebar: tinggi kartu sama, kalender mengisi ruang, chip filter tanpa scrollbar */
+(function () {
+  'use strict';
+  function css() {
+    if (document.getElementById('kptidy-css')) return;
+    var s = document.createElement('style'); s.id = 'kptidy-css';
+    s.textContent = [
+      '#tx-cal-filters,#tx-cal-categories{scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:24px!important}',
+      '#tx-cal-filters::-webkit-scrollbar,#tx-cal-categories::-webkit-scrollbar{display:none}',
+      '.kptidy-sync{display:none!important}',
+      '@media (min-width:1024px){',
+      '  .dash-chart-cal-grid{align-items:stretch!important}',
+      '  .dash-chart-cal-grid>section{display:flex!important;flex-direction:column;gap:16px}',
+      '  .dash-chart-cal-grid>section>*{margin-top:0!important;margin-bottom:0!important}',
+      '  .dash-chart-cal-grid .kptidy-chart{flex:1 1 auto;height:auto!important;min-height:20rem}',
+      '  #tx-calendar-section .kptidy-calwrap{flex:1 1 auto;display:flex;flex-direction:column}',
+      '  #tx-cal-grid{flex:1 1 auto;grid-auto-rows:60px;align-content:space-evenly}',
+      '  #tx-cal-grid>*{height:100%}',
+      '  #tx-calendar-section{position:relative;overflow:hidden}',
+      '  #tx-cal-daylist.kptidy-open{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:62%;overflow:auto;margin:0!important;padding:16px 20px 20px;background:#fff;border-top:1px solid rgba(148,163,184,.35);border-radius:22px 22px 0 0;box-shadow:0 -14px 30px rgba(15,23,42,.14);animation:kptidyUp .22s ease}',
+      '  html.dark #tx-cal-daylist.kptidy-open{background:#1e293b}',
+      '  .kptidy-x{position:sticky;top:0;float:right;margin:-4px -6px 0 8px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(148,163,184,.18);color:inherit;display:grid;place-items:center;cursor:pointer;z-index:1}',
+      '  .kptidy-x .material-symbols-outlined{font-size:18px}',
+      '  @keyframes kptidyUp{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}',
+      '}'
+    ].join('\n');
+    document.head.appendChild(s);
+  }
+  function mark() {
+    var cv = document.getElementById('walletHistoryLineChart');
+    if (cv && cv.parentElement) cv.parentElement.classList.add('kptidy-chart');
+    var g = document.getElementById('tx-cal-grid');
+    if (g && g.parentElement) g.parentElement.classList.add('kptidy-calwrap');
+    Array.prototype.forEach.call(document.querySelectorAll('.dash-chart-cal-grid span'), function (sp) {
+      if (/^Synchronized with Ledger/i.test((sp.textContent || '').trim())) sp.classList.add('kptidy-sync');
+    });
+  }
+  /* Di layar lebar, rincian tanggal muncul sebagai panel di dalam kartu kalender (tidak memanjangkan kartu) */
+  function wide() { try { return window.matchMedia('(min-width:1024px)').matches; } catch (e) { return false; } }
+  function dayPanel() {
+    var l = document.getElementById('tx-cal-daylist'); if (!l || l.__kptidy) return; l.__kptidy = true;
+    var busy = false;
+    function upd() {
+      if (busy) return; busy = true;
+      var open = false; try { open = !!(typeof txCalState !== 'undefined' && txCalState.selected) && !!l.firstElementChild && l.firstElementChild.tagName !== 'P'; } catch (e) {}
+      l.classList.toggle('kptidy-open', open && wide());
+      if (open && wide() && !l.querySelector('.kptidy-x')) {
+        var x = document.createElement('button'); x.type = 'button'; x.className = 'kptidy-x'; x.setAttribute('aria-label', 'Tutup');
+        x.innerHTML = '<span class="material-symbols-outlined">close</span>';
+        x.onclick = function () { try { txCalState.selected = null; renderTxCalendar(); } catch (e) {} };
+        l.insertBefore(x, l.firstChild);
+      }
+      busy = false;
+    }
+    new MutationObserver(upd).observe(l, { childList: true }); upd();
+  }
+  function start() { css(); mark(); dayPanel(); try { window.dispatchEvent(new Event('resize')); } catch (e) {} }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 800); }); else setTimeout(start, 800);
+  setTimeout(start, 2500);
+})();
+  </script>
+  <script>
 /* Kontrol Keuanganku: pengganti tampilan bawaan browser (drop down, kalender, centang, penggeser, unggah file) */
 (function () {
   if (window.__kpui) return;
