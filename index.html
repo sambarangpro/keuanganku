@@ -5924,6 +5924,12 @@
       '#account-grid .kpgrp-h:first-child{margin-top:2px}',
       '#account-grid .kpgrp-h b{font-weight:800;color:inherit}#account-grid .kpgrp-h span{font-size:12px;color:#94a3b8;font-weight:600}',
       '#account-grid.kpst{display:block!important;user-select:none;-webkit-user-select:none}',
+      '#account-grid .kpst-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 6px;padding:2px 0}',
+      '#account-grid .kpst-tabs::-webkit-scrollbar{display:none}',
+      '#account-grid .kpst-tabs button{flex:none;border:1px solid rgba(148,163,184,.4);background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px}',
+      '#account-grid .kpst-tabs button i{font-style:normal;font-size:10.5px;font-weight:800;background:rgba(148,163,184,.2);border-radius:999px;padding:1px 6px}',
+      '#account-grid .kpst-tabs button.on{background:#2563eb;border-color:#2563eb;color:#fff}',
+      '#account-grid .kpst-tabs button.on i{background:rgba(255,255,255,.25)}',
       '#account-grid .kpst-deck{position:relative;touch-action:none;clip-path:inset(-24px -24px 0 -24px);margin-bottom:4px}',
       '#account-grid.kpst .acc-card{position:absolute!important;left:0;right:0;top:var(--top,' + TOP + 'px);margin:0!important;min-height:0;animation:none!important;transition:box-shadow .3s!important;will-change:transform;backface-visibility:hidden}',
       '#account-grid.kpst .acc-card-top{padding-right:46%}',
@@ -5977,6 +5983,26 @@
       by[x[0]].forEach(function (c) { box.appendChild(c); });
       g.appendChild(h); g.appendChild(box);
     });
+  }
+  /* ---------- HP: satu dek dengan pilihan kelompok ---------- */
+  var TABKEY = 'KP_DECK_TAB';
+  function curTab() { try { return localStorage.getItem(TABKEY) || 'all'; } catch (e) { return 'all'; } }
+  function deckTabs(g, cs) {
+    var by = {}; cs.forEach(function (c) { var k = kindOf(c.getAttribute('data-acc') || nameOf(c)); (by[k] = by[k] || []).push(c); });
+    var used = GROUPS.filter(function (x) { return by[x[0]]; }), tab = curTab();
+    if (tab !== 'all' && !by[tab]) tab = 'all';
+    g.innerHTML = '';
+    if (used.length > 1) {
+      var bar = document.createElement('div'); bar.className = 'kpst-tabs';
+      bar.innerHTML = '<button type="button" data-t="all" class="' + (tab === 'all' ? 'on' : '') + '">Semua <i>' + cs.length + '</i></button>' +
+        used.map(function (x) { return '<button type="button" data-t="' + x[0] + '" class="' + (tab === x[0] ? 'on' : '') + '">' + (x[0] === 'bank' ? 'Bank' : x[0] === 'tunai' ? 'Tunai' : x[1]) + ' <i>' + by[x[0]].length + '</i></button>'; }).join('');
+      bar.onclick = function (e) { var b = e.target.closest('button[data-t]'); if (!b) return; try { localStorage.setItem(TABKEY, b.getAttribute('data-t')); } catch (er) {} layout(); };
+      g.appendChild(bar);
+    }
+    var deck = document.createElement('div'); deck.className = 'kpst-deck'; deck.setAttribute('data-kind', tab);
+    var park = document.createElement('div'); park.className = 'kpst-park'; park.style.display = 'none';
+    cs.forEach(function (c) { (tab === 'all' || kindOf(c.getAttribute('data-acc') || nameOf(c)) === tab ? deck : park).appendChild(c); });
+    g.appendChild(deck); g.appendChild(park);
   }
   /* ---------- satu dek = satu rolodex ---------- */
   var decks = [], drag = null, justDragged = 0;
@@ -6053,7 +6079,8 @@
       else if (g.querySelector('.kpgrp-grid')) { g.innerHTML = ''; cs.forEach(function (c) { g.appendChild(c); }); }
       toggleBtn(); return;
     }
-    regroup(g, cs, true);
+    /* HP: satu rolodex saja + pilihan kelompok (Semua / Bank / E-wallet / Tunai), supaya layar tetap bisa digulir */
+    deckTabs(g, cs);
     /* Proporsi kartu ATM asli (85,6 x 54 mm); lebar = lebar kartu "Total Aset & Tabungan" */
     var hero = document.querySelector('.hero-balance-card'), hw = hero && hero.offsetWidth ? hero.offsetWidth : g.clientWidth;
     var W = Math.min(g.clientWidth, hw), L = Math.round((g.clientWidth - W) / 2);
