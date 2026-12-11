@@ -6076,7 +6076,7 @@
   function reset(cs) { cs.forEach(function (c) { ['transform', 'opacity', 'zIndex', 'height', 'width', 'left', 'right', 'visibility', 'transformOrigin'].forEach(function (k) { c.style[k] = ''; }); c.classList.remove('kpst-front'); }); }
   function layout() {
     var g = grid(); if (!g) return;
-    var cs = cards(), act = active(), gp = grouped() && cs.length > 1;
+    var cs = cards(), act = active(), gp = false; /* kelompok hanya dipakai di rolodex HP */
     /* tandai nama akun asli tiap kartu (urutan kartu = urutan akun) */
     var acc = (G() && G().accounts) || [];
     cs.forEach(function (c, i) { if (!c.getAttribute('data-acc')) c.setAttribute('data-acc', g.querySelector('.kpst-deck,.kpgrp-grid') ? nameOf(c) : (acc[i] || nameOf(c))); });
@@ -6085,8 +6085,12 @@
     decks = [];
     if (!act) {
       reset(cs); g.style.height = ''; hint(g, false); dress(cs, false);
-      if (gp) regroup(g, cs, false);
-      else if (g.querySelector('.kpgrp-grid')) { g.innerHTML = ''; cs.forEach(function (c) { g.appendChild(c); }); }
+      /* Mode grid (desktop / rolodex dimatikan): kartu disusun rata seperti semula, tanpa judul kelompok */
+      if (g.querySelector('.kpgrp-grid,.kpst-deck,.kpst-park,.kpst-dots,.kpgrp-h')) {
+        var ord = acc.slice();
+        cs.sort(function (a, b) { var x = ord.indexOf(a.getAttribute('data-acc')), y = ord.indexOf(b.getAttribute('data-acc')); return (x < 0 ? 999 : x) - (y < 0 ? 999 : y); });
+        g.innerHTML = ''; cs.forEach(function (c) { g.appendChild(c); });
+      }
       toggleBtn(); return;
     }
     /* HP: satu rolodex saja + pilihan kelompok (Semua / Bank / E-wallet / Tunai), supaya layar tetap bisa digulir */
