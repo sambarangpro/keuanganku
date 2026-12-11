@@ -5924,12 +5924,11 @@
       '#account-grid .kpgrp-h:first-child{margin-top:2px}',
       '#account-grid .kpgrp-h b{font-weight:800;color:inherit}#account-grid .kpgrp-h span{font-size:12px;color:#94a3b8;font-weight:600}',
       '#account-grid.kpst{display:block!important;user-select:none;-webkit-user-select:none}',
-      '#account-grid .kpst-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 0 6px;padding:2px 0}',
-      '#account-grid .kpst-tabs::-webkit-scrollbar{display:none}',
-      '#account-grid .kpst-tabs button{flex:none;border:1px solid rgba(148,163,184,.4);background:transparent;color:inherit;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px}',
-      '#account-grid .kpst-tabs button i{font-style:normal;font-size:10.5px;font-weight:800;background:rgba(148,163,184,.2);border-radius:999px;padding:1px 6px}',
-      '#account-grid .kpst-tabs button.on{background:#2563eb;border-color:#2563eb;color:#fff}',
-      '#account-grid .kpst-tabs button.on i{background:rgba(255,255,255,.25)}',
+      '#account-grid .kpst-dots{display:flex;justify-content:center;gap:6px;margin-top:8px}',
+      '#account-grid .kpst-dots i{width:6px;height:6px;border-radius:9px;background:rgba(148,163,184,.45);transition:width .25s}',
+      '#account-grid .kpst-dots i.on{width:18px;background:#2563eb}',
+      '#account-grid .kpst-in-r{animation:kpstInR .32s cubic-bezier(.2,.8,.2,1)}#account-grid .kpst-in-l{animation:kpstInL .32s cubic-bezier(.2,.8,.2,1)}',
+      '@keyframes kpstInR{from{opacity:0;transform:translateX(70px)}to{opacity:1;transform:none}}@keyframes kpstInL{from{opacity:0;transform:translateX(-70px)}to{opacity:1;transform:none}}',
       '#account-grid .kpst-deck{position:relative;touch-action:none;clip-path:inset(-24px -24px 0 -24px);margin-bottom:4px}',
       '#account-grid.kpst .acc-card{position:absolute!important;left:0;right:0;top:var(--top,' + TOP + 'px);margin:0!important;min-height:0;animation:none!important;transition:box-shadow .3s!important;will-change:transform;backface-visibility:hidden}',
       '#account-grid.kpst .acc-card-top{padding-right:46%}',
@@ -5984,25 +5983,36 @@
       g.appendChild(h); g.appendChild(box);
     });
   }
-  /* ---------- HP: satu dek dengan pilihan kelompok ---------- */
-  var TABKEY = 'KP_DECK_TAB';
-  function curTab() { try { return localStorage.getItem(TABKEY) || 'all'; } catch (e) { return 'all'; } }
-  function deckTabs(g, cs) {
+  /* ---------- HP: satu dek; geser kiri/kanan untuk ganti kelompok (Bank / E-wallet / Tunai), tanpa tombol ---------- */
+  var TABKEY = 'KP_DECK_TAB2', slideDir = 0;
+  function usedGroups(cs) {
     var by = {}; cs.forEach(function (c) { var k = kindOf(c.getAttribute('data-acc') || nameOf(c)); (by[k] = by[k] || []).push(c); });
-    var used = GROUPS.filter(function (x) { return by[x[0]]; }), tab = curTab();
-    if (tab !== 'all' && !by[tab]) tab = 'all';
+    return { by: by, used: GROUPS.filter(function (x) { return by[x[0]]; }).map(function (x) { return x[0]; }) };
+  }
+  function curTab(used) {
+    var t = null; try { t = localStorage.getItem(TABKEY); } catch (e) {}
+    if (t && used.indexOf(t) >= 0) return t;
+    return used.indexOf('tunai') >= 0 ? 'tunai' : used[0];
+  }
+  function deckTabs(g, cs) {
+    var u = usedGroups(cs), tab = curTab(u.used);
     g.innerHTML = '';
-    if (used.length > 1) {
-      var bar = document.createElement('div'); bar.className = 'kpst-tabs';
-      bar.innerHTML = '<button type="button" data-t="all" class="' + (tab === 'all' ? 'on' : '') + '">Semua <i>' + cs.length + '</i></button>' +
-        used.map(function (x) { return '<button type="button" data-t="' + x[0] + '" class="' + (tab === x[0] ? 'on' : '') + '">' + (x[0] === 'bank' ? 'Bank' : x[0] === 'tunai' ? 'Tunai' : x[1]) + ' <i>' + by[x[0]].length + '</i></button>'; }).join('');
-      bar.onclick = function (e) { var b = e.target.closest('button[data-t]'); if (!b) return; try { localStorage.setItem(TABKEY, b.getAttribute('data-t')); } catch (er) {} layout(); };
-      g.appendChild(bar);
-    }
-    var deck = document.createElement('div'); deck.className = 'kpst-deck'; deck.setAttribute('data-kind', tab);
+    var deck = document.createElement('div'); deck.className = 'kpst-deck' + (slideDir ? (slideDir > 0 ? ' kpst-in-r' : ' kpst-in-l') : ''); deck.setAttribute('data-kind', tab);
     var park = document.createElement('div'); park.className = 'kpst-park'; park.style.display = 'none';
-    cs.forEach(function (c) { (tab === 'all' || kindOf(c.getAttribute('data-acc') || nameOf(c)) === tab ? deck : park).appendChild(c); });
+    cs.forEach(function (c) { (kindOf(c.getAttribute('data-acc') || nameOf(c)) === tab ? deck : park).appendChild(c); });
     g.appendChild(deck); g.appendChild(park);
+    if (u.used.length > 1) {
+      var dots = document.createElement('div'); dots.className = 'kpst-dots';
+      dots.innerHTML = u.used.map(function (k) { return '<i class="' + (k === tab ? 'on' : '') + '"></i>'; }).join('');
+      g.appendChild(dots);
+    }
+    slideDir = 0;
+  }
+  function switchGroup(dir) {
+    var cs = cards(), u = usedGroups(cs); if (u.used.length < 2) return;
+    var i = u.used.indexOf(curTab(u.used)), n = u.used.length, j = (i + dir + n) % n;
+    try { localStorage.setItem(TABKEY, u.used[j]); } catch (e) {}
+    slideDir = dir; layout();
   }
   /* ---------- satu dek = satu rolodex ---------- */
   var decks = [], drag = null, justDragged = 0;
@@ -6092,7 +6102,7 @@
       el.style.setProperty('--top', (n > 1 ? TOP : 6) + 'px');
       d.pos = pickDefault(d, dc); decks.push(d); paint(d, d.pos);
     });
-    dress(cs, true); hint(g, true); toggleBtn();
+    dress(cs, true); hint(g, false); toggleBtn();
   }
   function toggleBtn() {
     var badge = document.getElementById('account-count-badge'); if (!badge || !isOwner()) return;
@@ -6103,7 +6113,7 @@
   /* Geser naik/turun dengan jari (atau mouse/pena di tablet), per dek */
   function down(e) {
     var g = grid(); if (!g || !g.classList.contains('kpst') || !e.target.closest) return;
-    var el = e.target.closest('#account-grid .kpst-deck'), d = el && deckOf(el); if (!d || dcards(d).length < 2) return;
+    var el = e.target.closest('#account-grid .kpst-deck'), d = el && deckOf(el); if (!d) return;
     cancelAnimationFrame(d.anim);
     drag = { d: d, y: e.clientY, x: e.clientX, p0: d.pos, id: e.pointerId, lock: null, last: e.clientY, t: performance.now(), v: 0 };
   }
@@ -6111,7 +6121,8 @@
     if (!drag || e.pointerId !== drag.id) return;
     var dy = e.clientY - drag.y, dx = e.clientX - drag.x;
     if (drag.lock == null && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) drag.lock = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x';
-    if (drag.lock !== 'y') return;
+    if (drag.lock === 'x') { e.preventDefault(); drag.dx = dx; drag.d.el.style.transform = 'translateX(' + (dx * 0.5).toFixed(1) + 'px)'; drag.d.el.style.opacity = String(Math.max(.4, 1 - Math.abs(dx) / 400)); return; }
+    if (drag.lock !== 'y' || dcards(drag.d).length < 2) return;
     e.preventDefault();
     var now = performance.now(), dt = Math.max(1, now - drag.t);
     drag.v = 0.8 * ((e.clientY - drag.last) / dt) + 0.2 * drag.v; drag.last = e.clientY; drag.t = now;
@@ -6120,7 +6131,8 @@
   function up(e) {
     if (!drag || (e && e.pointerId !== drag.id)) return;
     var r = drag; drag = null;
-    if (r.lock !== 'y') { if (r.lock == null) r.d.pos = r.p0; return; }
+    if (r.lock === 'x') { justDragged = Date.now(); r.d.el.style.transform = ''; r.d.el.style.opacity = ''; if (Math.abs(r.dx || 0) > 50) switchGroup((r.dx || 0) < 0 ? 1 : -1); return; }
+    if (r.lock !== 'y' || dcards(r.d).length < 2) { if (r.lock == null) r.d.pos = r.p0; return; }
     justDragged = Date.now();
     var target = Math.round(r.d.pos - r.v * 4.5);
     if (target === Math.round(r.p0) && Math.abs(r.d.pos - r.p0) > 0.25) target += r.d.pos > r.p0 ? 1 : -1;
