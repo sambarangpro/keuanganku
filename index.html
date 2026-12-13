@@ -16482,7 +16482,11 @@ function hideSplashScreenAndTriggerAlerts() {
         return;
       }
 
-      if (isSyncing) return;
+      if (isSyncing) {
+        // Ketukan ☁ saat sinkron otomatis sedang berjalan: jangan diabaikan, jalankan lagi setelah selesai
+        if (isManualClick) { window.__kpSyncQ = true; showSyncToast("Sedang menyinkronkan..."); }
+        return;
+      }
 
       let nowTime = Date.now();
       // Debounce: jika auto-sync otomatis dipanggil dalam selang < 3.5 detik, abaikan (kecuali klik manual)
@@ -16504,7 +16508,7 @@ function hideSplashScreenAndTriggerAlerts() {
         let response = await cloudFetch(fetchUrl, { signal: controller.signal });
         clearTimeout(timeoutId);
         
-        let cloudData = await response.json(); if ((Number(globalData.lastUpdated) || 0) !== __luBefore) { setSyncStatus('synced', 'Tersinkron'); return; }
+        let cloudData = await response.json(); if ((Number(globalData.lastUpdated) || 0) !== __luBefore) { setSyncStatus('synced', 'Tersinkron'); if (isManualClick) window.__kpSyncQ = true; return; }
 
         // Google Drive: izin Google habis di tengah jalan -> tunggu ketukan pengguna
         if (cloudData && cloudData.status === 'needs_google') {
@@ -16657,7 +16661,7 @@ function hideSplashScreenAndTriggerAlerts() {
               localStorage.setItem("KEUANGANKU_DB_V21", JSON.stringify(globalData));
             }
             if (removedLocal > 0 || mergedFromCloud) initApp();
-            if (mergedFromCloud) showSyncToast("✓ Transaksi dari perangkat lain digabungkan");
+            if (mergedFromCloud) showSyncToast("✓ Transaksi dari perangkat lain digabungkan" + (isManualClick ? "\n" + cloudFingerprint() : ""));
             else if (isManualClick) showSyncToast("✓ Data perangkat ini dikirim ke Cloud\n" + cloudFingerprint());
             try {
               await cloudFetch(globalData.cloudUrl, {
@@ -16688,8 +16692,10 @@ function hideSplashScreenAndTriggerAlerts() {
       } catch(err) {
         console.warn("Auto-sync background error:", err);
         setSyncStatus('error', 'Koneksi Terganggu');
+        if (isManualClick) showSyncToast("Sinkron gagal: koneksi ke Cloud terganggu. Periksa internet lalu ketuk ☁ lagi.");
       } finally {
         isSyncing = false;
+        if (window.__kpSyncQ) { window.__kpSyncQ = false; lastSyncTimestamp = 0; setTimeout(function () { syncWithCloud(true); }, 60); }
       }
     }
 
