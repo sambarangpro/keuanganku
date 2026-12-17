@@ -16353,6 +16353,13 @@ function hideSplashScreenAndTriggerAlerts() {
     // tersinkron (±7 detik). Perangkat yang dikeluarkan lalu memastikan ke server lisensi, baru mengunci diri.
     // Nilai positif = waktu dikeluarkan, negatif = waktu ditautkan ulang (yang terbaru menang).
     // ==============================================================================
+    function sameMap(a, b) {
+      a = (a && typeof a === 'object') ? a : {}; b = (b && typeof b === 'object') ? b : {};
+      let ka = Object.keys(a), kb = Object.keys(b);
+      if (ka.length !== kb.length) return false;
+      for (let i = 0; i < ka.length; i++) { if (!Object.prototype.hasOwnProperty.call(b, ka[i]) || String(a[ka[i]]) !== String(b[ka[i]])) return false; }
+      return true;
+    }
     function mergeRevokedDevices(a, b) {
       let out = {};
       [a, b].forEach(m => {
@@ -16525,6 +16532,20 @@ function hideSplashScreenAndTriggerAlerts() {
           return;
         }
 
+        // Cloud menjawab "kosong" padahal perangkat ini sudah pernah sinkron: biasanya Cloud sedang ditulis perangkat lain
+        // (lembar dikosongkan sesaat). Jangan langsung menimpa Cloud dengan data perangkat ini; coba lagi di putaran berikut.
+        let __cloudEmpty = cloudData && (cloudData.status === 'empty' || (Array.isArray(cloudData.accounts) && cloudData.accounts.length === 0 && !(cloudData.recentHistory || []).length));
+        let __localHas = (globalData.recentHistory || []).length > 0 || (globalData.accounts || []).length > 0;
+        let __syncedBefore = false; try { __syncedBefore = localStorage.getItem("KEUANGANKU_SYNCED_WITH") === String(globalData.cloudUrl || ""); } catch (eSB) {}
+        if (__cloudEmpty && __localHas && __syncedBefore) {
+          window.__kpEmptyHits = (window.__kpEmptyHits || 0) + 1;
+          if (window.__kpEmptyHits < 4) {
+            setSyncStatus('synced', 'Tersinkron');
+            if (isManualClick) { window.__kpSyncQ = false; setTimeout(function () { lastSyncTimestamp = 0; syncWithCloud(true); }, 2500); }
+            return;
+          }
+        } else window.__kpEmptyHits = 0;
+
         if (cloudData && cloudData.accounts && Array.isArray(cloudData.accounts)) {
           // Gabungkan catatan penghapusan dari kedua sisi, lalu buang transaksi yang sudah dihapus
           // di perangkat mana pun SEBELUM memutuskan data mana yang menang.
@@ -16541,7 +16562,7 @@ function hideSplashScreenAndTriggerAlerts() {
 
           // Gabungkan daftar perangkat yang dikeluarkan (positif = dikeluarkan, negatif = ditautkan ulang; yang terbaru menang)
           let mergedRev = mergeRevokedDevices(globalData.revokedDevices, cloudData.revokedDevices);
-          if (JSON.stringify(mergedRev) !== JSON.stringify(cloudData.revokedDevices || {})) cloudNeedsTombUpdate = true;
+          if (!sameMap(mergedRev, cloudData.revokedDevices)) cloudNeedsTombUpdate = true; /* bandingkan isi, bukan urutan kunci (urutan beda di tiap perangkat membuat unggah tanpa henti) */
           globalData.revokedDevices = mergedRev;
           cloudData.revokedDevices = Object.assign({}, mergedRev);
           // Nama perangkat yang mengeluarkan (untuk pesan di perangkat yang dikeluarkan)
@@ -17146,12 +17167,32 @@ function doPost(e) {
 }
 
 function saveLargeData(dataString) {
+  // Kunci: dua perangkat yang menyimpan bersamaan tidak saling menimpa di tengah jalan
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(25000); } catch (lockErr) {}
+  try {
+    writeChunks_(dataString);
+  } finally {
+    try { lock.releaseLock(); } catch (relErr) {}
+  }
+
+  // Cache lama di ScriptProperties tidak dipakai lagi (hapus agar tidak ada salinan data tanpa kunci)
+  try { PropertiesService.getScriptProperties().deleteProperty("KEUANGANKU_DATA"); } catch(e) {}
+
+  // Format tabel transaksi rapi di tab 'Transaksi' agar pengguna juga bisa baca di Google Sheets
+  try {
+    var parsed = JSON.parse(dataString);
+    formatReadableSheets(SpreadsheetApp.getActiveSpreadsheet(), parsed);
+  } catch(pErr) {}
+}
+
+function writeChunks_(dataString) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName("DATABASE_KEUANGANKU");
   if (!sheet) {
     sheet = ss.insertSheet("DATABASE_KEUANGANKU");
   }
-  sheet.clear();
+  // Tidak memakai sheet.clear(): lembar tidak pernah kosong sesaat, jadi perangkat yang sedang membaca tidak mendapat data kosong
   sheet.getRange("A1:B1").setValues([["Cadangan JSON Database Keuangan (Multi-Row Chunking)", "Diperbarui: " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm:ss")]]);
   sheet.getRange("A1:B1").setFontWeight("bold").setBackground("#0f172a").setFontColor("#38bdf8");
 
@@ -17166,18 +17207,21 @@ function saveLargeData(dataString) {
     chunkRange.setNumberFormat("@"); // simpan sebagai teks murni (potongan JSON tidak berubah jadi angka/rumus)
     chunkRange.setValues(chunks);
   }
-
-  // Cache lama di ScriptProperties tidak dipakai lagi (hapus agar tidak ada salinan data tanpa kunci)
-  try { PropertiesService.getScriptProperties().deleteProperty("KEUANGANKU_DATA"); } catch(e) {}
-
-  // Format tabel transaksi rapi di tab 'Transaksi' agar pengguna juga bisa baca di Google Sheets
-  try {
-    var parsed = JSON.parse(dataString);
-    formatReadableSheets(ss, parsed);
-  } catch(pErr) {}
+  // Hapus sisa baris lama di bawah data baru (bila data baru lebih pendek)
+  var last = sheet.getLastRow();
+  if (last > chunks.length + 1) sheet.getRange(chunks.length + 2, 1, last - chunks.length - 1, 1).clearContent();
+  SpreadsheetApp.flush();
 }
 
 function readLargeData() {
+  // Tunggu bila ada penyimpanan yang sedang berjalan, supaya yang dibaca selalu data utuh
+  var lock = LockService.getScriptLock();
+  var locked = false;
+  try { locked = lock.tryLock(15000); } catch (lockErr) {}
+  try { return readLargeDataInner_(); } finally { if (locked) { try { lock.releaseLock(); } catch (relErr) {} } }
+}
+
+function readLargeDataInner_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName("DATABASE_KEUANGANKU");
   if (sheet) {
@@ -17425,7 +17469,12 @@ function formatReadableSheets(ss, parsed) {
     async function saveStorageData() {
       globalData.lastUpdated = Date.now();
       lastSyncTimestamp = Date.now();
-      localStorage.setItem("KEUANGANKU_DB_V21", JSON.stringify(globalData)); 
+      try { localStorage.setItem("KEUANGANKU_DB_V21", JSON.stringify(globalData)); }
+      catch (eLS) {
+        // Penyimpanan perangkat penuh: data tetap dikirim ke Cloud di bawah, beri tahu pengguna
+        console.warn('Simpan lokal gagal:', eLS);
+        try { showSyncToast("⚠️ Penyimpanan perangkat penuh. Data dikirim ke Cloud; jangan tutup aplikasi sampai ikon awan berhenti berputar."); } catch (eT) {}
+      }
       populateFormDropdowns(); 
       populateReportFilterCategories();
       
