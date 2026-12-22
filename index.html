@@ -16349,7 +16349,12 @@ function hideSplashScreenAndTriggerAlerts() {
         if ((!v || v === '123') && o && o !== '123') doc[k] = o;
       });
       // Simpan data lama perangkat ini sebagai cadangan lokal sebelum diganti
+      // (dibaca oleh pulihkan.html). Cadangan pertama dijaga 7 hari; penggantian berikutnya memakai slot kedua.
       let BK = 'KEUANGANKU_DB_BEFORE_REPLACE';
+      try {
+        let ada = JSON.parse(localStorage.getItem(BK) || 'null');
+        if (ada && Date.now() - (Number(ada.at) || 0) < 7 * 86400000) BK = 'KEUANGANKU_DB_BEFORE_REPLACE_2';
+      } catch (e) {}
       try {
         if ((old.recentHistory || []).length > 0) localStorage.setItem(BK, JSON.stringify({ at: Date.now(), db: old }));
       } catch (e) { try { localStorage.removeItem(BK); } catch (e2) {} }
@@ -25275,6 +25280,7 @@ async function syncByodbNow(isManualClick = true) {
       let diDrive = null;
       try { diDrive = await readByodbDoc(gUser.accessToken, sheetId); } catch(eDr) {}
       globalData.masterEpoch = Math.max(Date.now(), epochLama + 1, masterEpochOf(diDrive) + 1);
+      globalData.masterBy = (typeof detectDeviceName === 'function') ? detectDeviceName() : '';
       globalData.lastUpdated = Date.now();
       // Cloud Script: kirim lalu BACA ULANG untuk memastikan benar-benar tersimpan.
       // Bila menolak (kunci/script lama), pindah ke sinkron Google Drive yang pasti dimiliki akun ini.

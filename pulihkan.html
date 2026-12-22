@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pulihkan Data - KEUANGANKU</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--line:#e4e7ec;--ink:#101828;--mut:#5b6577;--brand:#2563eb;--ok:#047857}
+@media (prefers-color-scheme:dark){:root{--bg:#0a0f1a;--card:#111827;--line:#263244;--ink:#f1f5f9;--mut:#a3b0c2;--brand:#3b82f6;--ok:#34d399}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px 16px 48px}
+main{max-width:640px;margin:0 auto}
+h1{font-size:22px;margin:0 0 6px}
+h2{font-size:17px;margin:0 0 8px}
+p{margin:0 0 12px}
+.mut{color:var(--mut);font-size:14px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:16px 0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0 0 12px;font-size:15px}
+dt{color:var(--mut)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+ul{margin:0 0 14px;padding-left:18px;font-size:14px}
+button{font:inherit;font-weight:600;min-height:46px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);width:100%;margin-top:8px;cursor:pointer}
+button.p{background:var(--brand);border-color:var(--brand);color:#fff}
+#msg{color:var(--ok);font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Pulihkan data di perangkat ini</h1>
+<p class="mut">Halaman ini hanya membaca data yang tersimpan di perangkat ini. Tidak ada sinkron yang berjalan, dan tidak ada yang berubah sebelum Anda menekan tombol.</p>
+<p id="msg" role="status"></p>
+<div id="list"></div>
+</main>
+<script>
+(function () {
+  var DB = 'KEUANGANKU_DB_V21';
+  var SRC = [
+    ['KEUANGANKU_DB_V21', 'Data yang sekarang dipakai'],
+    ['KEUANGANKU_DB_BEFORE_REPLACE', 'Data sebelum diganti'],
+    ['KEUANGANKU_DB_BEFORE_REPLACE_2', 'Data sebelum diganti (yang lebih baru)'],
+    ['KEUANGANKU_DB_BEFORE_RESTORE', 'Data sebelum pemulihan terakhir'],
+    ['KEUANGANKU_DB_PREV_ACCOUNT', 'Data akun sebelumnya di perangkat ini']
+  ];
+  var $ = function (id) { return document.getElementById(id); };
+  function read(key) {
+    try {
+      var o = JSON.parse(localStorage.getItem(key) || 'null');
+      if (!o) return null;
+      var at = 0;
+      if (key !== DB) { at = Number(o.at) || 0; o = typeof o.db === 'string' ? JSON.parse(o.db) : o.db; }
+      return o && Array.isArray(o.recentHistory) ? { doc: o, at: at } : null;
+    } catch (e) { return null; }
+  }
+  function tgl(n) { return n ? new Date(Number(n)).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-'; }
+  function rp(n) { return 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID'); }
+  function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+  function unduh(doc, nama) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(doc)], { type: 'application/json' }));
+    a.download = 'KeuanganKu_' + nama.replace(/[^A-Za-z]+/g, '-') + '_' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  function pulihkan(item, judul) {
+    var n = item.doc.recentHistory.length;
+    if (!confirm('Pakai "' + judul + '" (' + n + ' transaksi) di perangkat ini?\n\nData ini juga menjadi Data Utama untuk perangkat lain dengan akun yang sama.')) return;
+    var now = read(DB), top = 0;
+    SRC.forEach(function (s) { var r = read(s[0]); if (r) top = Math.max(top, Number(r.doc.masterEpoch) || 0); });
+    var doc = JSON.parse(JSON.stringify(item.doc));
+    doc.masterEpoch = Math.max(Date.now(), top + 1);
+    doc.lastUpdated = Date.now();
+    var lama = localStorage.getItem(DB), simpan = true;
+    try { if (now) localStorage.setItem('KEUANGANKU_DB_BEFORE_RESTORE', JSON.stringify({ at: Date.now(), db: now.doc })); } catch (e) { simpan = false; }
+    try { localStorage.setItem(DB, JSON.stringify(doc)); }
+    catch (e) {
+      try { localStorage.setItem(DB, lama); } catch (e2) {}
+      alert('Penyimpanan perangkat penuh, jadi data belum diganti. Unduh dulu datanya sebagai file .json.');
+      return;
+    }
+    if (doc.cloudUrl) { try { localStorage.setItem('KEUANGANKU_CLOUD_URL', doc.cloudUrl); } catch (e) {} }
+    ['KEUANGANKU_SYNCED_WITH', 'KEUANGANKU_RESTORE_PENDING'].forEach(function (k) { localStorage.removeItem(k); });
+    render();
+    $('msg').textContent = 'Data sudah dipulihkan: ' + n + ' transaksi. Tutup halaman ini, buka aplikasi, lalu tekan Setup › Akun & Lisensi › Jadikan Data Utama.' + (simpan ? '' : ' Data yang diganti tidak sempat dicadangkan karena penyimpanan penuh.');
+    window.scrollTo(0, 0);
+  }
+  function render() {
+    var box = $('list'), ada = 0; box.textContent = '';
+    SRC.forEach(function (s) {
+      var r = read(s[0]); if (!r) return;
+      if (s[0] !== DB) ada++;
+      var d = r.doc, c = el('section', null, 'c');
+      c.appendChild(el('h2', s[1]));
+      var saldo = Object.keys(d.currentBalances || {}).reduce(function (a, k) { return a + (Number(d.currentBalances[k]) || 0); }, 0);
+      var urut = d.recentHistory.filter(Boolean).slice().sort(function (a, b) { return String(b.rawDate || '').localeCompare(String(a.rawDate || '')); });
+      var dl = el('dl');
+      [['Transaksi', d.recentHistory.length], ['Rekening', (d.accounts || []).length], ['Total saldo', rp(saldo)], ['Terakhir berubah', tgl(d.lastUpdated)], ['Data Utama sejak', tgl(d.masterEpoch) + (d.masterBy ? ' · ' + d.masterBy : '')]]
+        .concat(r.at ? [['Dicadangkan', tgl(r.at)]] : [])
+        .forEach(function (x) { dl.appendChild(el('dt', x[0])); dl.appendChild(el('dd', x[1])); });
+      c.appendChild(dl);
+      if (urut.length) {
+        c.appendChild(el('p', 'Transaksi terbaru:', 'mut'));
+        var ul = el('ul');
+        urut.slice(0, 6).forEach(function (t) { ul.appendChild(el('li', (t.rawDate || '-') + ' · ' + (t.name || '-') + ' · ' + rp(t.amount))); });
+        c.appendChild(ul);
+      }
+      var b = el('button', 'Unduh sebagai file .json'); b.type = 'button'; b.onclick = function () { unduh(d, s[1]); }; c.appendChild(b);
+      if (s[0] !== DB) { var p = el('button', 'Pakai data ini', 'p'); p.type = 'button'; p.onclick = function () { pulihkan(r, s[1]); }; c.appendChild(p); }
+      box.appendChild(c);
+    });
+    if (!ada) box.appendChild(el('p', 'Tidak ada cadangan otomatis di perangkat ini.', 'c'));
+  }
+  render();
+})();
+</script>
+</body>
+</html>
