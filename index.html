@@ -13812,8 +13812,7 @@
               saveLicenseData(lic);
               updateSetupLicenseDisplay(lic);
             }
-            await kpAlert(`Sukses: Perangkat "${targetDeviceName}" berhasil dikeluarkan dari lisensi Anda.\n\nPerangkat itu tidak bisa masuk lagi dengan PIN. Untuk memakainya kembali, tautkan lewat Scan QR dari perangkat ini.`);
-            suggestPinChangeAfterRemoval();
+            await kpAlert(`Sukses: Perangkat "${targetDeviceName}" berhasil dikeluarkan dari lisensi Anda.\n\nUntuk memakainya kembali: masuk dengan akun Google yang sama lalu setujui dari perangkat ini, atau Scan QR.`);
           } else {
             await kpAlert((res && res.message) ? res.message : "Gagal mengeluarkan perangkat.");
           }
@@ -13833,8 +13832,7 @@
             lic.deviceCount = 1;
             saveLicenseData(lic);
             updateSetupLicenseDisplay(lic);
-            await kpAlert("Semua perangkat lain berhasil dikeluarkan dari akun lisensi Anda!\n\nPerangkat-perangkat itu tidak bisa masuk lagi dengan PIN. Untuk memakainya kembali, tautkan lewat Scan QR dari perangkat ini.");
-            suggestPinChangeAfterRemoval();
+            await kpAlert("Semua perangkat lain berhasil dikeluarkan dari akun lisensi Anda!\n\nUntuk memakainya kembali: masuk dengan akun Google yang sama lalu setujui dari perangkat ini, atau Scan QR.");
           } else {
             await kpAlert((res && res.message) ? res.message : "Gagal memproses permintaan.");
           }
@@ -13862,21 +13860,6 @@
         btn.disabled = false;
         btn.innerHTML = origHtml;
       }
-    }
-
-    // Perangkat yang dikeluarkan bisa saja "dihapus datanya" lalu mendaftar ulang sebagai perangkat baru.
-    // Mengganti PIN menutup celah itu sepenuhnya.
-    function suggestPinChangeAfterRemoval() {
-      setTimeout(async () => {
-        if (!await kpConfirm("🔐 Saran keamanan:\n\nJika perangkat yang dikeluarkan hilang atau dipegang orang lain, sebaiknya GANTI PIN sekarang agar PIN lama tidak bisa dipakai di perangkat mana pun.\n\nBuka pengaturan ganti PIN sekarang?")) return;
-        let inp = document.getElementById('new-pass-input');
-        if (inp) {
-          inp.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          setTimeout(() => { try { inp.focus(); } catch(e) {} }, 400);
-        } else {
-          await kpAlert("Buka Setup > Akun & Lisensi, lalu isi PIN Pribadi Baru dan simpan.");
-        }
-      }, 300);
     }
 
     function handleDeactivateSpecificDevice(targetDeviceId, targetDeviceName) {
