@@ -1302,6 +1302,9 @@
         </div>
       </div>
 
+      <!-- SISA PENYIMPANAN GOOGLE (diisi renderGoogleStorage) -->
+      <section id="google-storage-card" class="hidden p-4 rounded-2xl bg-slate-900 border border-slate-800" aria-live="polite"></section>
+
       <!-- STATS OVERVIEW CARDS -->
       <div id="main-stats-overview" class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <!-- Total Licenses -->
@@ -3089,6 +3092,27 @@
       }
     }
 
+    // Sisa penyimpanan akun Google server (Drive, Gmail, Foto). Bila penuh, lisensi baru tidak tercatat.
+    function renderGoogleStorage(g) {
+      let box = document.getElementById('google-storage-card');
+      if (!box) return;
+      box.classList.remove('hidden');
+      let gb = n => (n / 1073741824).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' GB';
+      let pct = g && g.limit > 0 ? Math.min(100, Math.round(g.used / g.limit * 100)) : null;
+      let level = !g ? 'none' : (g.writable === false || pct >= 95 ? 'bahaya' : (pct >= 80 ? 'waspada' : 'aman'));
+      let T = {
+        none: ['database_off', 'slate', 'Pemantau penyimpanan Google belum terpasang di server', 'Tambahkan file server-cek-penyimpanan.js ke proyek Apps Script, lalu terapkan sebagai Versi baru.'],
+        aman: ['cloud_done', 'emerald', 'Penyimpanan Google aman', 'Server bisa mencatat lisensi dan perangkat baru.'],
+        waspada: ['warning', 'amber', 'Penyimpanan Google hampir penuh', 'Kosongkan ruang sekarang. Kalau sampai penuh, lisensi dan perangkat baru tidak akan tercatat.'],
+        bahaya: ['error', 'rose', g && g.writable === false ? 'Server tidak bisa menyimpan data' : 'Penyimpanan Google penuh', 'Lisensi dan perangkat baru mungkin tidak tercatat. Kosongkan ruang di Drive, Gmail, atau Google Foto, lalu periksa pembeli terbaru.']
+      }[level];
+      let angka = pct === null ? '' : `<span class="font-bold text-white whitespace-nowrap">${gb(g.used)} dari ${gb(g.limit)}</span>`;
+      let bar = pct === null ? '' : `<div class="h-2 rounded-full bg-slate-800 overflow-hidden mt-2" role="img" aria-label="Terpakai ${pct} persen"><div class="h-full bg-${T[1]}-500" style="width:${pct}%"></div></div>`;
+      let link = level === 'waspada' || level === 'bahaya' ? '<a href="https://one.google.com/storage" target="_blank" rel="noopener" class="inline-block mt-2 text-xs font-bold text-cyan-400 underline">Kosongkan penyimpanan</a>' : '';
+      box.className = `p-4 rounded-2xl bg-slate-900 border border-${T[1]}-500/40`;
+      box.innerHTML = `<div class="flex items-start gap-3"><span class="material-symbols-outlined text-${T[1]}-400">${T[0]}</span><div class="flex-1 min-w-0"><div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm"><span class="font-bold text-${T[1]}-${level === 'none' ? '300' : '400'}">${T[2]}</span>${angka}</div><p class="text-xs text-slate-400 mt-0.5">${T[3]}</p>${bar}${link}</div></div>`;
+    }
+
     async function loadDashboardData(isSilent = false) {
       let refIcon = document.getElementById('refresh-icon');
       if (refIcon && !isSilent) refIcon.classList.add('animate-spin');
@@ -3105,6 +3129,7 @@
 
       if (res && res.success) {
         cachedTokens = res.tokens || [];
+        try { renderGoogleStorage(res.googleStorage); } catch(eGs) { console.warn('renderGoogleStorage:', eGs); }
         
         // Update Backend URL indicator
         let urlDisp = document.getElementById('dev-backend-url-display');
