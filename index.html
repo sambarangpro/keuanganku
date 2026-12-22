@@ -117,7 +117,7 @@
       '<div class="kpd-hd"><div class="kpd-ic ' + tn + '"><span class="material-symbols-outlined">' + icon + '</span></div>' +
       '<div style="min-width:0;flex:1"><div class="kpd-tt">' + esc(sp.title) + '</div><div class="kpd-sub">Keuanganku PRO</div></div></div>' +
       '<div class="kpd-bd">' + (sp.body ? '<p class="kpd-msg">' + esc(sp.body) + '</p>' : '') + input + '</div>' +
-      '<div class="kpd-ft">' + (showCancel ? '<button type="button" class="kpd-btn kpd-g" data-a="no">Batal</button>' : '') +
+      '<div class="kpd-ft">' + (showCancel ? '<button type="button" class="kpd-btn kpd-g" data-a="no">' + esc(o.cancelText || 'Batal') + '</button>' : '') +
       '<button type="button" class="kpd-btn kpd-p ' + (kind === 'confirm' && tn === 'danger' ? 'danger' : '') + '" data-a="ok">' + esc(okText) + '</button></div></div>';
     document.body.appendChild(ov);
     var field = ov.querySelector('.kpd-in');
@@ -2530,8 +2530,8 @@
     setupData: { l: 'Buka Setup › Data & Cadangan', i: 'cloud_sync', run: function () { close(); goSetup('database', 'pengaturan'); } },
     setupFitur: { l: 'Buka Setup › Fitur & Notifikasi', i: 'tune', run: function () { close(); goSetup('features', 'pengaturan'); } },
     setupDb: { l: 'Buka Setup › Database (akun & kategori)', i: 'database', run: function () { close(); goSetup(null, 'database'); } },
-    syncUp: { l: 'Kirim data ke Google Drive sekarang', i: 'cloud_upload', run: function () { try { syncByodbNow(true); toast('Mengirim data ke Google Drive...'); } catch (e) { toast('Hubungkan Akun Google dulu'); } } },
-    syncDown: { l: 'Tarik data terbaru dari Google Drive', i: 'cloud_download', run: function () { try { pullByodbNow(true); toast('Menarik data dari Google Drive...'); } catch (e) { toast('Hubungkan Akun Google dulu'); } } },
+    syncUp: { l: 'Jadikan data perangkat ini Data Utama', i: 'cloud_upload', run: function () { try { syncByodbNow(true); toast('Mengirim data ke Google Drive...'); } catch (e) { toast('Hubungkan Akun Google dulu'); } } },
+    syncDown: { l: 'Ambil Data Utama dari akun Google', i: 'cloud_download', run: function () { try { pullByodbNow(true); toast('Menarik data dari Google Drive...'); } catch (e) { toast('Hubungkan Akun Google dulu'); } } },
     backup: { l: 'Unduh cadangan (.json)', i: 'download', run: function () { close(); try { openManualBackupModal('export'); } catch (e) { goSetup('database', 'pengaturan'); } } },
     restore: { l: 'Pulihkan dari file cadangan', i: 'upload_file', run: function () { close(); try { openManualBackupModal('import'); } catch (e) { goSetup('database', 'pengaturan'); } } },
     showQr: { l: 'Tampilkan barcode di perangkat ini', i: 'qr_code_2', run: function () { close(); try { openPairDeviceModal(); } catch (e) { goSetup('account', 'pengaturan'); } } },
@@ -2650,7 +2650,7 @@
     /* ===== SINKRON & DATA ===== */
     { id: 'tidak-sinkron', c: 'data', t: 'Data di dua perangkat berbeda',
       k: 'tidak sinkron|tidak singkron|gak sinkron|beda data|data berbeda|data tidak sama|tidak update|tidak muncul di hp lain|sinkronisasi|sync|singkron|data tidak masuk',
-      a: '<ol><li>Pastikan kedua perangkat masuk dengan <b>Akun Google yang sama</b> (Setup › Akun & Lisensi).</li><li>Di perangkat yang datanya lengkap: <b>Kirim data ke Google Drive</b>.</li><li>Di perangkat lain: <b>Tarik data terbaru dari Google Drive</b>.</li><li>Ikon awan di atas harus <b>hijau</b>. Abu-abu berarti belum terhubung, kuning berarti perlu dicoba lagi.</li></ol>',
+      a: '<ol><li>Pastikan kedua perangkat masuk dengan <b>Akun Google yang sama</b> (Setup › Akun & Lisensi).</li><li>Di perangkat yang datanya lengkap: <b>Jadikan Data Utama</b>.</li><li>Di perangkat lain: <b>Ambil Data Utama</b>.</li><li>Ikon awan di atas harus <b>hijau</b>. Abu-abu berarti belum terhubung, kuning berarti perlu dicoba lagi.</li></ol>',
       act: ['syncUp', 'syncDown', 'setupAkun'] },
     { id: 'ikon-awan', c: 'data', t: 'Arti ikon awan di atas',
       k: 'ikon awan|awan abu|awan kuning|awan hijau|cloud off|cloud|ikon cloud|tanda awan|coba lagi',
@@ -2658,7 +2658,7 @@
       act: ['syncUp', 'setupAkun'] },
     { id: 'data-hilang', c: 'data', t: 'Data saya hilang / kosong',
       k: 'data hilang|data kosong|transaksi hilang|saldo hilang|hilang semua|kosong semua|terhapus|hapus cache|hapus riwayat|clear data|data lenyap|kembali nol',
-      a: '<p>Data utama tersimpan di <b>Google Drive Anda</b>, jadi biasanya bisa dikembalikan:</p><ol><li><b>Masuk dengan Akun Google</b> yang sama, lalu <b>Tarik data terbaru dari Google Drive</b>.</li><li>Punya file cadangan (.json)? Gunakan <b>Pulihkan dari file cadangan</b>.</li><li>Jangan menekan "Kirim ke Drive" dari perangkat yang datanya kosong sebelum data kembali.</li></ol>',
+      a: '<p>Data utama tersimpan di <b>Google Drive Anda</b>, jadi biasanya bisa dikembalikan:</p><ol><li><b>Masuk dengan Akun Google</b> yang sama, lalu <b>Ambil Data Utama</b>.</li><li>Punya file cadangan (.json)? Gunakan <b>Pulihkan dari file cadangan</b>.</li><li>Jangan menekan "Kirim ke Drive" dari perangkat yang datanya kosong sebelum data kembali.</li></ol>',
       act: ['google', 'syncDown', 'restore'] },
     { id: 'akun-tercampur', c: 'data', t: 'Muncul data milik akun lain',
       k: 'data orang lain|data akun lain|tercampur|data tertukar|bukan data saya|data campur|akun ganda',
@@ -2678,7 +2678,7 @@
       act: ['setupAkun'] },
     { id: 'hapus-muncul', c: 'data', t: 'Transaksi yang dihapus muncul lagi',
       k: 'muncul lagi|hidup lagi|kembali lagi|terhapus muncul|hapus tidak hilang|transaksi dobel|double|ganda|duplikat transaksi',
-      a: '<ol><li>Perbarui aplikasi di <b>semua</b> perangkat.</li><li>Hapus transaksi di satu perangkat, tunggu ikon awan hijau.</li><li>Di perangkat lain, <b>Tarik data terbaru dari Google Drive</b>.</li></ol>',
+      a: '<ol><li>Perbarui aplikasi di <b>semua</b> perangkat.</li><li>Hapus transaksi di satu perangkat, tunggu ikon awan hijau.</li><li>Di perangkat lain, <b>Ambil Data Utama</b>.</li></ol>',
       act: ['update', 'syncDown'] },
 
     /* ===== INSTAL & TAMPILAN ===== */
@@ -11378,13 +11378,13 @@
                 <!-- 2. Tombol Saat Sudah Terhubung -->
                 <div id="byodb-connected-actions-container" class="hidden space-y-2.5 pt-1">
                   <div class="grid grid-cols-2 gap-2.5 max-w-sm">
-                    <button type="button" onclick="syncByodbNow(true)" class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer" title="Simpan perubahan data di perangkat ini ke Google Drive">
+                    <button type="button" onclick="syncByodbNow(true)" class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer" title="Data perangkat ini menjadi acuan untuk semua perangkat dengan akun Google yang sama">
                       <span class="material-symbols-outlined text-base">cloud_upload</span>
-                      <span>Upload ke Drive</span>
+                      <span>Jadikan Data Utama</span>
                     </button>
-                    <button type="button" onclick="pullByodbNow(true)" class="py-2.5 px-3 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer" title="Ambil data terbaru dari Google Drive ke perangkat ini">
+                    <button type="button" onclick="pullByodbNow(true)" class="py-2.5 px-3 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition-all active:scale-95 cursor-pointer" title="Ganti data perangkat ini dengan Data Utama dari akun Google">
                       <span class="material-symbols-outlined text-base">cloud_download</span>
-                      <span>Tarik dari Drive</span>
+                      <span>Ambil Data Utama</span>
                     </button>
                   </div>
 
@@ -13004,7 +13004,7 @@
               localStorage.setItem("KEUANGANKU_CLOUD_URL", res.cloudUrl);
               saveStorageData();
               showSyncToast('🔒 Kunci Cloud diperbarui otomatis');
-            } else if (!hasLocalCloud || localTxCount === 0) {
+            } else if (!isDriveCloudUrl(globalData.cloudUrl) && (!hasLocalCloud || localTxCount === 0)) {
               globalData.cloudUrl = resolveCloudUrlFromServer(res.cloudUrl);
               localStorage.setItem("KEUANGANKU_CLOUD_URL", globalData.cloudUrl);
               // Jangan kirim data lokal (masih kosong) ke Cloud sebelum menarik: bisa menimpa data Cloud
@@ -16327,6 +16327,7 @@ function hideSplashScreenAndTriggerAlerts() {
     function mergeLocalTxIntoPulled(cloudData) {
       try {
         if (!cloudData || typeof cloudData !== 'object' || !globalData || cloudData === globalData) return 0;
+        if (masterEpochOf(cloudData) !== masterEpochOf(globalData)) return 0; // beda generasi Data Utama: jangan dicampur
         if (!Array.isArray(globalData.recentHistory) || globalData.recentHistory.length === 0) return 0;
         if (!Array.isArray(cloudData.recentHistory) || cloudData.recentHistory.length === 0) return 0;
         if (localStorage.getItem('KEUANGANKU_IS_DEMO_MODE') === 'true') return 0;
@@ -16345,6 +16346,47 @@ function hideSplashScreenAndTriggerAlerts() {
         console.warn("mergeLocalTxIntoPulled:", e);
         return 0;
       }
+    }
+
+    // ==============================================================================
+    // DATA UTAMA: pengguna menetapkan data di satu perangkat sebagai yang benar (tombol "Jadikan Data Utama").
+    // masterEpoch = waktu penetapan. Data dengan masterEpoch lebih besar MENGGANTI SELURUH data yang lebih kecil,
+    // tanpa digabung dan tanpa melihat lastUpdated (lastUpdated ikut berubah walau hanya menutup Setup,
+    // sehingga data lama di perangkat lain selalu tampak "terbaru").
+    // ==============================================================================
+    function masterEpochOf(d) { return Number(d && d.masterEpoch) || 0; }
+
+    function adoptMasterDoc(doc, fallbackUrl) {
+      let old = globalData || {};
+      let oldUrl = String(old.cloudUrl || '');
+      if (!isCloudSyncUrl(doc.cloudUrl)) doc.cloudUrl = fallbackUrl || oldUrl;
+      if (getKeyFromCloudUrl(oldUrl) && !getKeyFromCloudUrl(doc.cloudUrl) && stripKeyFromCloudUrl(oldUrl) === stripKeyFromCloudUrl(doc.cloudUrl)) doc.cloudUrl = oldUrl;
+      ['appPin', 'ownerPassword'].forEach(k => {
+        let v = String(doc[k] || '').trim(), o = String(old[k] || '').trim();
+        if ((!v || v === '123') && o && o !== '123') doc[k] = o;
+      });
+      // Simpan data lama perangkat ini sebagai cadangan lokal sebelum diganti
+      let BK = 'KEUANGANKU_DB_BEFORE_REPLACE';
+      try {
+        if ((old.recentHistory || []).length > 0) localStorage.setItem(BK, JSON.stringify({ at: Date.now(), db: old }));
+      } catch (e) { try { localStorage.removeItem(BK); } catch (e2) {} }
+      globalData = doc;
+      try { localStorage.setItem('KEUANGANKU_DB_V21', JSON.stringify(doc)); }
+      catch (e) { try { localStorage.removeItem(BK); localStorage.setItem('KEUANGANKU_DB_V21', JSON.stringify(doc)); } catch (e2) { console.warn('adoptMasterDoc:', e2); } }
+      try { localStorage.setItem('KEUANGANKU_CLOUD_URL', String(doc.cloudUrl || '')); } catch (e) {}
+      try { initApp(); } catch (e) { console.warn('adoptMasterDoc initApp:', e); }
+    }
+
+    // Apakah data akun (docAkun) berbeda dari data perangkat ini? (tempat sinkron lain, atau ada transaksi yang tidak dimiliki perangkat ini)
+    function accountDocDiffers(docAkun) {
+      try {
+        let a = stripKeyFromCloudUrl(String(docAkun.cloudUrl || '')), b = stripKeyFromCloudUrl(String(globalData.cloudUrl || ''));
+        if (a && b && a !== b) return true;
+        materializeTxIds(docAkun); materializeTxIds(globalData);
+        let mine = new Set((globalData.recentHistory || []).map(t => t && t.id));
+        (globalData.deletedTxKeys || []).forEach(t => mine.add(t && t.k));
+        return (docAkun.recentHistory || []).some(t => t && t.id && !mine.has(t.id));
+      } catch (e) { return false; }
     }
 
     // ==============================================================================
@@ -16547,6 +16589,30 @@ function hideSplashScreenAndTriggerAlerts() {
         } else window.__kpEmptyHits = 0;
 
         if (cloudData && cloudData.accounts && Array.isArray(cloudData.accounts)) {
+          // DATA UTAMA: generasi yang lebih baru menang seluruhnya (lihat masterEpochOf)
+          let epCloud = masterEpochOf(cloudData), epLocal = masterEpochOf(globalData), epRestore = false;
+          try { epRestore = localStorage.getItem("KEUANGANKU_RESTORE_PENDING") === "1"; } catch (eRP) {}
+          if (epCloud !== epLocal && epRestore) {
+            globalData.masterEpoch = Math.max(epCloud, epLocal); // pemulihan cadangan manual tetap menang
+          } else if (epCloud > epLocal) {
+            adoptMasterDoc(cloudData, globalData.cloudUrl);
+            try { localStorage.setItem("KEUANGANKU_SYNCED_WITH", String(globalData.cloudUrl || "")); } catch (eSW1) {}
+            setSyncStatus('synced', 'Tersinkron');
+            showSyncToast("✓ Data Utama dari perangkat lain sudah dipakai di sini" + (isManualClick ? "\n" + cloudFingerprint() : ""));
+            checkSelfRevokedAfterSync();
+            return;
+          } else if (epLocal > epCloud) {
+            await cloudFetch(globalData.cloudUrl, {
+              method: "POST",
+              mode: "no-cors",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify(globalData)
+            });
+            try { localStorage.setItem("KEUANGANKU_SYNCED_WITH", String(globalData.cloudUrl || "")); } catch (eSW2) {}
+            setSyncStatus('synced', 'Tersinkron');
+            if (isManualClick) showSyncToast("✓ Data Utama perangkat ini dikirim ke Cloud\n" + cloudFingerprint());
+            return;
+          }
           // Gabungkan catatan penghapusan dari kedua sisi, lalu buang transaksi yang sudah dihapus
           // di perangkat mana pun SEBELUM memutuskan data mana yang menang.
           materializeTxIds(globalData);
@@ -17325,6 +17391,8 @@ function formatReadableSheets(ss, parsed) {
     function resolveCloudUrlFromServer(serverUrl) {
       let local = (globalData && globalData.cloudUrl) || localStorage.getItem('KEUANGANKU_CLOUD_URL') || '';
       if (!serverUrl || !String(serverUrl).startsWith('http')) return local;
+      // Perangkat ini sinkron lewat Google Drive: alamat Cloud Script lama (tanpa kunci) dari server tidak boleh menggantikannya
+      if (isDriveCloudUrl(local)) return local;
       if (getKeyFromCloudUrl(local) && stripKeyFromCloudUrl(local) === stripKeyFromCloudUrl(serverUrl)) return local;
       return serverUrl;
     }
@@ -17585,6 +17653,14 @@ function formatReadableSheets(ss, parsed) {
         let response = await cloudFetch(fetchUrl); 
         let data = await response.json();
         if (data && (data.accounts || data.recentHistory)) {
+          if (masterEpochOf(globalData) > masterEpochOf(data)) return false; // perangkat ini memegang Data Utama yang lebih baru
+          if (masterEpochOf(data) > masterEpochOf(globalData)) {
+            data.cloudUrl = url;
+            adoptMasterDoc(data, url);
+            setSyncStatus('synced', 'Tersinkron');
+            showSyncToast("✓ Data Utama akun Anda sudah dipakai di perangkat ini");
+            return true;
+          }
           let activePin = globalData.appPin;
           let activePass = globalData.ownerPassword;
           let keptLocalTx = mergeLocalTxIntoPulled(data);
@@ -24321,13 +24397,15 @@ async function findBestByodbSpreadsheet(accessToken, preferredIds) {
       let upd = Number(doc.lastUpdated) || 0;
       let hasKey = !!getKeyFromCloudUrl(String(doc.cloudUrl || ''));
       window.__driveDiag.read.push(tx + 'tx' + (hasKey ? '+kunci' : '') + (upd ? '@' + new Date(upd).toISOString().slice(0, 10) : ''));
-      if (id === firstPref && tx > 0) prefHit = { id, tx, upd };
-      if (!best || tx > best.tx || (tx === best.tx && upd > best.upd)) best = { id, tx, upd };
+      let ep = masterEpochOf(doc);
+      if (id === firstPref && tx > 0) prefHit = { id, tx, upd, ep };
+      if (!best || ep > best.ep || (ep === best.ep && (tx > best.tx || (tx === best.tx && upd > best.upd)))) best = { id, tx, upd, ep };
     } catch(e) { window.__driveDiag.read.push('gagal'); }
   }
   window.__driveDiag.pick = best ? (best.tx + 'tx') : 'tidak ada';
   // Tidak ada yang berisi data: pakai ID pilihan pertama (atau file pertama yang ditemukan)
-  if (prefHit) return prefHit.id;
+  // (kecuali ada file lain yang memuat Data Utama yang lebih baru)
+  if (prefHit && prefHit.ep >= best.ep) return prefHit.id;
   return best ? best.id : ids[0];
 }
 
@@ -24521,7 +24599,7 @@ async function processGoogleLoginToken(accessToken) {
       } else {
         localStorage.setItem("KEUANGANKU_BYODB_SHEET_ID", currentSheetId);
         if (btnText) btnText.textContent = 'Mengambil Data Keuangan...';
-        byodbDataLoaded = await pullDataFromByodbSpreadsheet(accessToken, currentSheetId);
+        byodbDataLoaded = await pullDataFromByodbSpreadsheet(accessToken, currentSheetId, { ask: true });
       }
 
       // AUTO-FALLBACK CERDAS: Jika Google Drive belum berisi transaksi lama (masih baru / kosong),
@@ -24797,7 +24875,7 @@ async function submitBindGoogleToken() {
       localStorage.removeItem("KEUANGANKU_DEVICE_KICKED");
       // Data perangkat ini mungkin kosong / lama: tarik data terbaru dari Drive (aman, tidak menimpa data yang lebih baru)
       if (newSheetId) {
-        try { await pullDataFromByodbSpreadsheet(pendingGoogleAuth.accessToken, newSheetId); } catch(eP) {}
+        try { await pullDataFromByodbSpreadsheet(pendingGoogleAuth.accessToken, newSheetId, { ask: true }); } catch(eP) {}
       }
 
       sessionStorage.setItem("KEUANGANKU_PIN_PASSED", "true");
@@ -24971,6 +25049,17 @@ async function writeGlobalDataToByodbSheet(accessToken, sheetId) {
     }
   }
 
+  // Jangan menimpa Data Utama yang lebih baru dengan salinan data lama perangkat ini.
+  // (Sinkron drive:// sudah membandingkan sendiri sebelum menulis.)
+  if (!isDriveCloudUrl(globalData && globalData.cloudUrl)) {
+    let existing = null;
+    try { existing = await readByodbDoc(accessToken, sheetId); } catch(eRd) {}
+    if (masterEpochOf(existing) > masterEpochOf(globalData)) {
+      console.info('Salinan Drive dilewati: file berisi Data Utama yang lebih baru.');
+      return { success: false, stale: true, sheetId: sheetId };
+    }
+  }
+
   // Pecah string JSON dalam ukuran 45.000 karakter per sel (kebal batas 50.000 karakter Google Sheets).
   // Baris 1: "KEUANGANKU_DATA" + 25 potongan (format lama). Bila lebih besar dari ±1 MB, potongan berikutnya
   // ditaruh di baris 2..40 berlabel "KEUANGANKU_DATA_CONT" (total ±45 MB, cukup untuk foto bukti transaksi).
@@ -25053,7 +25142,8 @@ async function writeGlobalDataToByodbSheet(accessToken, sheetId) {
 /**
  * Tarik data keuangan dari Spreadsheet BYODb Pengguna
  */
-async function pullDataFromByodbSpreadsheet(accessToken, sheetId) {
+async function pullDataFromByodbSpreadsheet(accessToken, sheetId, opts) {
+  opts = opts || {};
   if (accessToken === 'demo_simulated_token' || accessToken === 'demo_isolated_token') {
     await new Promise(r => setTimeout(r, 500));
     return true;
@@ -25083,6 +25173,20 @@ async function pullDataFromByodbSpreadsheet(accessToken, sheetId) {
             if (txCount > 0 || accCount > 1 || (parsed.accounts && parsed.accounts.some(a => a.balance > 0))) {
               let localDoc = globalData;
               let localHasData = !!(localDoc && Array.isArray(localDoc.recentHistory) && localDoc.recentHistory.length > 0);
+              // Data Utama yang lebih baru, atau pengguna memilih memakai data akun: ganti seluruhnya
+              let epDrive = masterEpochOf(parsed), epHere = masterEpochOf(localDoc);
+              let useAccount = opts.force === true || epDrive > epHere;
+              if (!useAccount && epHere > epDrive) return true;
+              if (!useAccount && opts.ask && localHasData && accountDocDiffers(parsed)) {
+                useAccount = await kpConfirm("Data di perangkat ini berbeda dengan data akun Anda\n\n" +
+                  "Data akun Google: " + txCount + " transaksi, " + accCount + " rekening.\n" +
+                  "Data perangkat ini: " + localDoc.recentHistory.length + " transaksi, " + (localDoc.accounts || []).length + " rekening.\n\n" +
+                  "Mana yang dipakai di perangkat ini?", { okText: 'Pakai data akun', cancelText: 'Data perangkat ini' });
+              }
+              if (useAccount) {
+                adoptMasterDoc(parsed, 'drive://' + sheetId);
+                return true;
+              }
               // Data di perangkat ini LEBIH BARU dari salinan Drive: jangan ditimpa (dulu pengaturan &
               // alamat sinkron ikut kembali ke versi lama). Sinkron Cloud berikutnya menggabungkan sisanya.
               if (localHasData && (Number(localDoc.lastUpdated) || 0) >= (Number(parsed.lastUpdated) || 0)) {
@@ -25162,18 +25266,59 @@ async function syncByodbNow(isManualClick = true) {
   if (!getValidGoogleToken()) {
     requestGoogleTokenRefresh((ok) => {
       if (ok) syncByodbNow(isManualClick);
-      else if (isManualClick) alert("Izin Google Drive sudah berakhir. Tekan 'Masuk dengan Akun Google' lagi, lalu coba Upload ke Drive.");
+      else if (isManualClick) alert("Izin Google Drive sudah berakhir. Tekan 'Masuk dengan Akun Google' lagi, lalu coba Jadikan Data Utama.");
     }, 'upload');
     return;
   }
   gUser = getGoogleSession() || gUser;
 
+  let jadikanUtama = isManualClick && !isDemo;
+  if (jadikanUtama && !await kpConfirm("Jadikan data perangkat ini Data Utama?\n\n" +
+      "Data di perangkat ini: " + ((globalData.recentHistory || []).length) + " transaksi, " + ((globalData.accounts || []).length) + " rekening.\n\n" +
+      "Perangkat lain dengan akun yang sama akan memakai data ini. Data lama di perangkat lain diganti, tidak digabung. Lakukan hanya di perangkat yang datanya paling benar.",
+      { okText: 'Jadikan Data Utama' })) return;
+
   let statusText = document.getElementById('byodb-status-text');
   let origText = statusText ? statusText.textContent : 'GOOGLE DRIVE TERHUBUNG';
   if (statusText) statusText.textContent = 'MENYINKRONKAN...';
+  let epochLama = masterEpochOf(globalData), cloudLama = globalData.cloudUrl;
 
   try {
+    if (jadikanUtama) {
+      if (!sheetId || sheetId === 'null' || sheetId === 'undefined') {
+        sheetId = await findExistingByodbSpreadsheet(gUser.accessToken) || await provisionNewByodbSpreadsheet(gUser.accessToken, gUser);
+        if (!sheetId) throw new Error("AUTH_REQUIRED: file database di Google Drive tidak dapat dibuat.");
+      }
+      let diDrive = null;
+      try { diDrive = await readByodbDoc(gUser.accessToken, sheetId); } catch(eDr) {}
+      globalData.masterEpoch = Math.max(Date.now(), epochLama + 1, masterEpochOf(diDrive) + 1);
+      globalData.lastUpdated = Date.now();
+      // Cloud Script: kirim lalu BACA ULANG untuk memastikan benar-benar tersimpan.
+      // Bila menolak (kunci/script lama), pindah ke sinkron Google Drive yang pasti dimiliki akun ini.
+      let tersimpan = false;
+      if (String(globalData.cloudUrl || '').indexOf('http') === 0) {
+        let cu = globalData.cloudUrl;
+        try {
+        await fetch(cu, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(globalData) });
+        for (let i = 0; i < 3 && !tersimpan; i++) {
+          if (i) await new Promise(r => setTimeout(r, 1500));
+          let cek = await (await fetch(cu + (cu.includes('?') ? '&' : '?') + '_t=' + Date.now())).json().catch(() => null);
+          tersimpan = masterEpochOf(cek) === globalData.masterEpoch;
+        }
+        } catch (eCs) { console.warn('Cloud Script tidak bisa dipakai, pindah ke Google Drive:', eCs); }
+      }
+      if (!tersimpan) globalData.cloudUrl = 'drive://' + sheetId;
+    }
     let result = await writeGlobalDataToByodbSheet(gUser.accessToken, sheetId);
+    if (jadikanUtama && result && result.success) {
+      saveLocalOnly();
+      try { localStorage.setItem('KEUANGANKU_CLOUD_URL', globalData.cloudUrl); localStorage.setItem('KEUANGANKU_SYNCED_WITH', globalData.cloudUrl); localStorage.removeItem('KEUANGANKU_RESTORE_PENDING'); } catch(eLs) {}
+      let licU = getSavedLicense();
+      if (licU && licU.token) {
+        try { await callClientLicenseApi({ action: 'save_spreadsheet_id', token: licU.token, email: gUser.email, googleAccessToken: gUser.accessToken, deviceId: getOrCreateDeviceId(), spreadsheetId: sheetId }); } catch(eSv) {}
+      }
+      setSyncStatus('synced', 'Tersinkron');
+    }
     if (result && result.blocked) {
       if (statusText) statusText.textContent = origText;
       if (isManualClick) {
@@ -25190,12 +25335,14 @@ async function syncByodbNow(isManualClick = true) {
       playSuccessSound();
       await kpAlert(isDemo
         ? "✓ Seluruh data percontohan berhasil disimpan ke Google Drive Demo ('Database Keuanganku PRO')!\n\n🛡️ Google Drive pribadi Anda tetap aman terlindungi."
-        : "✓ Seluruh data keuangan Anda berhasil disimpan ke Google Drive ('Database Keuanganku PRO')!"
+        : "✓ Data perangkat ini sekarang menjadi Data Utama\n\n" + cloudFingerprint() + "\n\nDi perangkat lain: buka Setup › Akun & Lisensi, lalu ketuk Ambil Data Utama (atau masuk ulang dengan akun Google yang sama)."
       );
       updateByodbUi();
     }
   } catch(err) {
     if (statusText) statusText.textContent = origText;
+    // Gagal di tengah jalan: batalkan penetapan Data Utama di perangkat ini
+    if (jadikanUtama) { if (epochLama) globalData.masterEpoch = epochLama; else delete globalData.masterEpoch; globalData.cloudUrl = cloudLama; }
     console.error("syncByodbNow error:", err);
     if (isManualClick) {
       if (String(err.message || err).includes("AUTH_REQUIRED")) {
@@ -25238,10 +25385,14 @@ async function pullByodbNow(isManualClick = true) {
   if (!getValidGoogleToken()) {
     requestGoogleTokenRefresh((ok) => {
       if (ok) pullByodbNow(isManualClick);
-      else if (isManualClick) alert("Izin Google Drive sudah berakhir. Tekan 'Masuk dengan Akun Google' lagi, lalu coba Tarik dari Drive.");
+      else if (isManualClick) alert("Izin Google Drive sudah berakhir. Tekan 'Masuk dengan Akun Google' lagi, lalu coba Ambil Data Utama.");
     }, 'pull');
     return;
   }
+
+  if (isManualClick && !isDemo && (globalData.recentHistory || []).length > 0 && !await kpConfirm("Ganti data perangkat ini dengan data akun Google?\n\n" +
+      "Seluruh data di perangkat ini (" + globalData.recentHistory.length + " transaksi) diganti dengan Data Utama dari akun Google Anda. Bila ragu, buat dulu cadangan lewat Data & Cadangan › Cadangkan File (.json).",
+      { okText: 'Ambil Data Utama' })) return;
 
   let statusText = document.getElementById('byodb-status-text');
   let origText = statusText ? statusText.textContent : 'GOOGLE DRIVE TERHUBUNG';
@@ -25259,7 +25410,7 @@ async function pullByodbNow(isManualClick = true) {
         try { await callClientLicenseApi({ action: 'save_spreadsheet_id', token: licB.token, email: gUser.email, googleAccessToken: tokenNow, deviceId: getOrCreateDeviceId(), spreadsheetId: bestId }); } catch(eS) {}
       }
     }
-    let success = await pullDataFromByodbSpreadsheet(tokenNow, sheetId);
+    let success = await pullDataFromByodbSpreadsheet(tokenNow, sheetId, { force: isManualClick === true });
     // Salinan Drive membawa kunci Cloud Script: ambil data TERBARU langsung dari Cloud (sama dengan perangkat lain)
     let fromCloud = false;
     if (globalData && globalData.cloudUrl && getKeyFromCloudUrl(globalData.cloudUrl) && !isDriveCloudUrl(globalData.cloudUrl)) {
@@ -25273,10 +25424,10 @@ async function pullByodbNow(isManualClick = true) {
       showSyncToast(fromCloud ? "✓ Data terbaru dimuat dari Cloud" : "✓ Data berhasil diperbarui dari Google Drive!");
       if (isManualClick) await kpAlert(fromCloud
         ? "✓ Data terbaru berhasil dimuat (kunci Cloud didapat dari Google Drive). Perangkat ini kini sinkron dengan perangkat lain."
-        : ("✓ Data dimuat dari Google Drive, tetapi salinan ini belum membawa kunci Cloud, jadi belum sinkron otomatis dengan perangkat lain.\n\nDi perangkat utama: Setup > Database & Cadangan > Upload ke Drive, lalu tekan Tarik dari Drive lagi di sini." + diagTxt));
+        : ("✓ Data dimuat dari Google Drive, tetapi salinan ini belum membawa kunci Cloud, jadi belum sinkron otomatis dengan perangkat lain.\n\nDi perangkat utama: Setup > Akun & Lisensi > Jadikan Data Utama, lalu tekan Ambil Data Utama lagi di sini." + diagTxt));
     } else {
       if (statusText) statusText.textContent = origText;
-      if (isManualClick) await kpAlert("Database Google Drive masih kosong atau belum pernah di-upload.\n\nDi perangkat utama: Setup > Database & Cadangan > Upload ke Drive, lalu tekan Tarik dari Drive lagi di sini." + diagTxt);
+      if (isManualClick) await kpAlert("Database Google Drive masih kosong atau belum pernah di-upload.\n\nDi perangkat utama: Setup > Akun & Lisensi > Jadikan Data Utama, lalu tekan Ambil Data Utama lagi di sini." + diagTxt);
     }
   } catch(e) {
     if (statusText) statusText.textContent = origText;
