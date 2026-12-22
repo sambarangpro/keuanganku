@@ -41,14 +41,21 @@ button.p{background:var(--brand);border-color:var(--brand);color:#fff}
     ['KEUANGANKU_DB_BEFORE_RESTORE', 'Data sebelum pemulihan terakhir'],
     ['KEUANGANKU_DB_PREV_ACCOUNT', 'Data akun sebelumnya di perangkat ini']
   ];
+  // Sisa data di kunci lain (mis. cadangan versi lama) ikut ditampilkan
+  try {
+    for (var i = 0; i < localStorage.length; i++) (function (k) {
+      if (SRC.some(function (s) { return s[0] === k; })) return;
+      if ((localStorage.getItem(k) || '').indexOf('recentHistory') !== -1) SRC.push([k, 'Salinan lain: ' + k.replace('KEUANGANKU_', '')]);
+    })(localStorage.key(i));
+  } catch (e) {}
   var $ = function (id) { return document.getElementById(id); };
   function read(key) {
     try {
       var o = JSON.parse(localStorage.getItem(key) || 'null');
       if (!o) return null;
-      var at = 0;
-      if (key !== DB) { at = Number(o.at) || 0; o = typeof o.db === 'string' ? JSON.parse(o.db) : o.db; }
-      return o && Array.isArray(o.recentHistory) ? { doc: o, at: at } : null;
+      var at = 0, foto = false;
+      if (o.db) { at = Number(o.at) || 0; foto = !!o.tanpaFoto; o = typeof o.db === 'string' ? JSON.parse(o.db) : o.db; }
+      return o && Array.isArray(o.recentHistory) ? { doc: o, at: at, tanpaFoto: foto } : null;
     } catch (e) { return null; }
   }
   function tgl(n) { return n ? new Date(Number(n)).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '-'; }
@@ -69,7 +76,12 @@ button.p{background:var(--brand);border-color:var(--brand);color:#fff}
     doc.masterEpoch = Math.max(Date.now(), top + 1);
     doc.lastUpdated = Date.now();
     var lama = localStorage.getItem(DB), simpan = true;
-    try { if (now) localStorage.setItem('KEUANGANKU_DB_BEFORE_RESTORE', JSON.stringify({ at: Date.now(), db: now.doc })); } catch (e) { simpan = false; }
+    try {
+      if (now) {
+        var lite = Object.assign({}, now.doc, { recentHistory: now.doc.recentHistory.map(function (t) { var c = Object.assign({}, t); delete c.attachments; return c; }) });
+        localStorage.setItem('KEUANGANKU_DB_BEFORE_RESTORE', JSON.stringify({ at: Date.now(), tanpaFoto: true, db: lite }));
+      }
+    } catch (e) { simpan = false; }
     try { localStorage.setItem(DB, JSON.stringify(doc)); }
     catch (e) {
       try { localStorage.setItem(DB, lama); } catch (e2) {}
@@ -93,7 +105,7 @@ button.p{background:var(--brand);border-color:var(--brand);color:#fff}
       var urut = d.recentHistory.filter(Boolean).slice().sort(function (a, b) { return String(b.rawDate || '').localeCompare(String(a.rawDate || '')); });
       var dl = el('dl');
       [['Transaksi', d.recentHistory.length], ['Rekening', (d.accounts || []).length], ['Total saldo', rp(saldo)], ['Terakhir berubah', tgl(d.lastUpdated)], ['Data Utama sejak', tgl(d.masterEpoch) + (d.masterBy ? ' · ' + d.masterBy : '')]]
-        .concat(r.at ? [['Dicadangkan', tgl(r.at)]] : [])
+        .concat(r.at ? [['Dicadangkan', tgl(r.at)]] : []).concat(r.tanpaFoto ? [['Foto bukti', 'tidak ikut dicadangkan']] : [])
         .forEach(function (x) { dl.appendChild(el('dt', x[0])); dl.appendChild(el('dd', x[1])); });
       c.appendChild(dl);
       if (urut.length) {

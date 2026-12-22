@@ -1,4 +1,4 @@
-const CACHE_NAME = 'keuanganku-pwa-v6.85';
+const CACHE_NAME = 'keuanganku-pwa-v6.86';
 const ASSETS_TO_CACHE = [
   './login-bg.jpg',
   './',

@@ -13179,9 +13179,32 @@
       return new Response(JSON.stringify(obj), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }
 
+    // Google menolak SEMUA penulisan saat penyimpanan akun (Drive + Gmail + Foto) penuh.
+    async function isGoogleStorageFull(token) {
+      try {
+        let r = await driveFetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', { headers: { 'Authorization': 'Bearer ' + token } });
+        if (!r.ok) return false;
+        let q = (await r.json()).storageQuota || {};
+        return Number(q.limit) > 0 && Number(q.usage) >= Number(q.limit);
+      } catch (e) { return false; }
+    }
+    const STORAGE_FULL_MSG = "Penyimpanan Google Anda penuh\n\nGoogle menolak menyimpan data baru, jadi perubahan di perangkat ini belum sampai ke perangkat lain. Data tetap tersimpan di perangkat ini.\n\nKosongkan ruang di Google Drive, Gmail, atau Google Foto, lalu ketuk ikon awan lagi. Sementara itu, buat cadangan lewat Data & Cadangan › Cadangkan File (.json).";
+    // Dipanggil saat data yang dikirim terbukti tidak tersimpan. Pesan lengkap sekali per sesi; ikon awan tetap kuning.
+    function notifySaveFailed(full) {
+      window.__kpSaveFail = full ? 'Google Penuh' : 'Belum Tersimpan';
+      setSyncStatus('error', window.__kpSaveFail);
+      if (window.__kpSaveFailShown) return;
+      window.__kpSaveFailShown = true;
+      kpAlert(full ? STORAGE_FULL_MSG : "Data belum tersimpan di Cloud\n\nPerubahan di perangkat ini sudah beberapa kali dikirim, tetapi tidak tersimpan. Penyebab yang paling sering: penyimpanan Google (Drive, Gmail, Foto) penuh.\n\nData tetap ada di perangkat ini. Buat cadangan lewat Data & Cadangan › Cadangkan File (.json), lalu periksa sisa ruang akun Google Anda.");
+    }
+
     // Pengganti fetch() untuk alamat sinkron: http(s) -> Cloud Script, drive:// -> Google Drive pengguna
     async function cloudFetch(url, options = {}) {
-      if (!isDriveCloudUrl(url)) return fetch(url, options);
+      if (!isDriveCloudUrl(url)) {
+        // Jawaban kiriman Cloud Script tidak bisa dibaca (no-cors): catat waktunya, diperiksa saat data dibaca lagi
+        if (String(options.method || 'GET').toUpperCase() === 'POST') window.__kpLastUp = Number(globalData && globalData.lastUpdated) || 0;
+        return fetch(url, options);
+      }
       let sheetId = driveSheetIdFromUrl(url);
       let token = getValidGoogleToken();
       if (!token) return jsonResponse({ status: 'needs_google' });
@@ -13189,7 +13212,9 @@
         // Yang ditulis selalu data aplikasi saat ini (globalData), sama seperti isi body pemanggil
         try {
           await writeGlobalDataToByodbSheet(token, sheetId);
+          window.__kpSaveFail = '';
         } catch(e) {
+          if (String(e && e.message || e).indexOf('STORAGE_FULL') !== -1) { notifySaveFailed(true); return jsonResponse({ status: 'storage_full' }); }
           if (String(e && e.message || e).indexOf('AUTH_REQUIRED') !== -1) {
             let s = getGoogleSession(); if (s) { s.tokenExpiresAt = 1; saveGoogleSession(s); }
             return jsonResponse({ status: 'needs_google' });
@@ -16149,6 +16174,7 @@ function hideSplashScreenAndTriggerAlerts() {
     }
 
     function setSyncStatus(status, text) {
+      if (status === 'synced' && window.__kpSaveFail) { status = 'error'; text = window.__kpSaveFail; }
       let btn = document.getElementById('header-sync-btn');
       let icon = document.getElementById('header-sync-icon');
       let txt = document.getElementById('header-sync-text');
@@ -16339,6 +16365,26 @@ function hideSplashScreenAndTriggerAlerts() {
     // ==============================================================================
     function masterEpochOf(d) { return Number(d && d.masterEpoch) || 0; }
 
+    // Cadangan data perangkat ini sebelum diganti data lain (dibaca oleh pulihkan.html).
+    // Disimpan TANPA foto bukti: foto bisa berukuran megabita, sehingga salinan penuh tidak muat dan dulu gagal diam-diam.
+    // Hanya dibuat bila ada transaksi yang tidak dimiliki data pengganti.
+    // Cadangan pertama dijaga 7 hari; penggantian berikutnya memakai slot kedua.
+    function backupBeforeReplace(old, next) {
+      let hist = (old && Array.isArray(old.recentHistory)) ? old.recentHistory : [];
+      if (!hist.length || old === next) return;
+      materializeTxIds(old); materializeTxIds(next);
+      let ids = new Set(((next && next.recentHistory) || []).map(t => t && t.id));
+      if (hist.every(t => !t || ids.has(t.id))) return;
+      let slot = 'KEUANGANKU_DB_BEFORE_REPLACE';
+      try {
+        let ada = JSON.parse(localStorage.getItem(slot) || 'null');
+        if (ada && Date.now() - (Number(ada.at) || 0) < 7 * 86400000) slot = 'KEUANGANKU_DB_BEFORE_REPLACE_2';
+      } catch (e) {}
+      let lite = Object.assign({}, old, { recentHistory: hist.map(t => { let c = Object.assign({}, t); delete c.attachments; return c; }) });
+      try { localStorage.setItem(slot, JSON.stringify({ at: Date.now(), tanpaFoto: true, db: lite })); }
+      catch (e) { throw new Error('Cadangan tidak bisa dibuat karena penyimpanan perangkat penuh, jadi data di perangkat ini tidak diganti.'); }
+    }
+
     function adoptMasterDoc(doc, fallbackUrl) {
       let old = globalData || {};
       let oldUrl = String(old.cloudUrl || '');
@@ -16348,19 +16394,10 @@ function hideSplashScreenAndTriggerAlerts() {
         let v = String(doc[k] || '').trim(), o = String(old[k] || '').trim();
         if ((!v || v === '123') && o && o !== '123') doc[k] = o;
       });
-      // Simpan data lama perangkat ini sebagai cadangan lokal sebelum diganti
-      // (dibaca oleh pulihkan.html). Cadangan pertama dijaga 7 hari; penggantian berikutnya memakai slot kedua.
-      let BK = 'KEUANGANKU_DB_BEFORE_REPLACE';
-      try {
-        let ada = JSON.parse(localStorage.getItem(BK) || 'null');
-        if (ada && Date.now() - (Number(ada.at) || 0) < 7 * 86400000) BK = 'KEUANGANKU_DB_BEFORE_REPLACE_2';
-      } catch (e) {}
-      try {
-        if ((old.recentHistory || []).length > 0) localStorage.setItem(BK, JSON.stringify({ at: Date.now(), db: old }));
-      } catch (e) { try { localStorage.removeItem(BK); } catch (e2) {} }
-      globalData = doc;
+      backupBeforeReplace(old, doc); // melempar error bila cadangan tidak bisa dibuat: data lama TIDAK diganti
       try { localStorage.setItem('KEUANGANKU_DB_V21', JSON.stringify(doc)); }
-      catch (e) { try { localStorage.removeItem(BK); localStorage.setItem('KEUANGANKU_DB_V21', JSON.stringify(doc)); } catch (e2) { console.warn('adoptMasterDoc:', e2); } }
+      catch (e) { throw new Error('Penyimpanan perangkat penuh, data di perangkat ini tidak diganti.'); }
+      globalData = doc;
       try { localStorage.setItem('KEUANGANKU_CLOUD_URL', String(doc.cloudUrl || '')); } catch (e) {}
       try { initApp(); } catch (e) { console.warn('adoptMasterDoc initApp:', e); }
     }
@@ -16577,6 +16614,11 @@ function hideSplashScreenAndTriggerAlerts() {
         } else window.__kpEmptyHits = 0;
 
         if (cloudData && cloudData.accounts && Array.isArray(cloudData.accounts)) {
+          // Apakah kiriman terakhir perangkat ini benar-benar tersimpan? (3x berturut-turut tidak = gagal)
+          if (window.__kpLastUp) {
+            if ((Number(cloudData.lastUpdated) || 0) >= window.__kpLastUp) { window.__kpLastUp = 0; window.__kpUpHits = 0; window.__kpSaveFail = ''; }
+            else if ((window.__kpUpHits = (window.__kpUpHits || 0) + 1) >= 3) notifySaveFailed(false);
+          }
           // DATA UTAMA: generasi yang lebih baru menang seluruhnya (lihat masterEpochOf)
           let epCloud = masterEpochOf(cloudData), epLocal = masterEpochOf(globalData), epRestore = false;
           try { epRestore = localStorage.getItem("KEUANGANKU_RESTORE_PENDING") === "1"; } catch (eRP) {}
@@ -16695,6 +16737,7 @@ function hideSplashScreenAndTriggerAlerts() {
             let activeCloudUrl = globalData.cloudUrl;
             let currentPin = globalData.appPin;
             let currentOwnerPass = globalData.ownerPassword;
+            backupBeforeReplace(globalData, cloudData);
             globalData = cloudData;
             if (!globalData.cloudUrl) globalData.cloudUrl = activeCloudUrl;
 
@@ -17652,6 +17695,7 @@ function formatReadableSheets(ss, parsed) {
           let activePin = globalData.appPin;
           let activePass = globalData.ownerPassword;
           let keptLocalTx = mergeLocalTxIntoPulled(data);
+          backupBeforeReplace(globalData, data);
           globalData = data;
           globalData.cloudUrl = url;
 
@@ -25086,6 +25130,7 @@ async function writeGlobalDataToByodbSheet(accessToken, sheetId) {
   });
 
   if (!res.ok) {
+    if (res.status !== 401 && await isGoogleStorageFull(accessToken)) throw new Error("STORAGE_FULL");
     if (res.status === 401 || res.status === 403) {
       let errBody = "";
       try { errBody = await res.text(); } catch(e) {}
@@ -25196,6 +25241,7 @@ async function pullDataFromByodbSpreadsheet(accessToken, sheetId, opts) {
               if (localCloud && getKeyFromCloudUrl(localCloud) && !getKeyFromCloudUrl(parsed.cloudUrl || '')) {
                 parsed.cloudUrl = localCloud;
               }
+              backupBeforeReplace(localDoc, parsed);
               globalData = parsed;
               // Simpan di perangkat saja (JANGAN langsung diunggah dengan tanda waktu baru):
               // salinan Drive bisa lebih lama dari Cloud; sinkron berikutnya akan menggabungkannya dengan aman.
@@ -25299,6 +25345,7 @@ async function syncByodbNow(isManualClick = true) {
       if (!tersimpan) globalData.cloudUrl = 'drive://' + sheetId;
     }
     let result = await writeGlobalDataToByodbSheet(gUser.accessToken, sheetId);
+    if (jadikanUtama && !(result && result.success)) throw new Error("Data belum tersimpan di Google Drive. Coba lagi.");
     if (jadikanUtama && result && result.success) {
       saveLocalOnly();
       try { localStorage.setItem('KEUANGANKU_CLOUD_URL', globalData.cloudUrl); localStorage.setItem('KEUANGANKU_SYNCED_WITH', globalData.cloudUrl); localStorage.removeItem('KEUANGANKU_RESTORE_PENDING'); } catch(eLs) {}
@@ -25334,7 +25381,9 @@ async function syncByodbNow(isManualClick = true) {
     if (jadikanUtama) { if (epochLama) globalData.masterEpoch = epochLama; else delete globalData.masterEpoch; globalData.cloudUrl = cloudLama; }
     console.error("syncByodbNow error:", err);
     if (isManualClick) {
-      if (String(err.message || err).includes("AUTH_REQUIRED")) {
+      if (String(err.message || err).includes("STORAGE_FULL")) {
+        await kpAlert(STORAGE_FULL_MSG);
+      } else if (String(err.message || err).includes("AUTH_REQUIRED")) {
         await kpAlert("⚠️ Izin Google Drive Diperlukan:\n\nSesi Google Anda memerlukan izin Spreadsheet atau telah berakhir.\n\nKlik OK untuk masuk kembali dan pastikan memilih 'Lanjutkan' / centang izin Google Drive.");
         handleGoogleSignIn();
       } else {
