@@ -6264,7 +6264,7 @@
 })();
   </script>
   <script>
-/* Uji coba (khusus pemilik): kartu rekening dikelompokkan (Rekening Bank / E-wallet / Tunai); di HP/tablet tiap kelompok berupa rolodex vertikal.
+/* Untuk semua pengguna (bukan pemilik: awalnya kisi biasa, tekan "Tumpuk" untuk memakai): kartu rekening dikelompokkan (Rekening Bank / E-wallet / Tunai); di HP/tablet tiap kelompok berupa rolodex vertikal.
    Satu kartu di tengah (awal: uang tunai), kartu sebelum/sesudahnya mengintip di atas & bawah.
    Sentuh-tahan lalu geser naik/turun untuk memutar. Desktop tetap berderet. */
 (function () {
@@ -6273,7 +6273,7 @@
   var H = 118;
   function isOwner() { try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
   function mobile() { try { return window.matchMedia('(max-width: 1023px)').matches; } catch (e) { return window.innerWidth < 1024; } }
-  function on() { try { return localStorage.getItem(KEY) !== '0'; } catch (e) { return true; } }
+  function on() { try { var v = localStorage.getItem(KEY); return v === null ? isOwner() : v !== '0'; } catch (e) { return isOwner(); } }
   function setOn(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) {} }
   function grid() { return document.getElementById('account-grid'); }
   function cards() { var g = grid(); return g ? Array.prototype.slice.call(g.querySelectorAll('.acc-card')) : []; }
@@ -6316,7 +6316,7 @@
     ].join('\n');
     document.head.appendChild(s);
   }
-  function active() { return isOwner() && on() && mobile() && cards().length > 1; }
+  function active() { return on() && mobile() && cards().length > 1; }
   /* ---------- kelompok akun: Rekening Bank / E-wallet / Tunai ---------- */
   var GROUPS = [['bank', 'Rekening Bank'], ['ewallet', 'E-wallet'], ['tunai', 'Tunai & Kas']];
   function G() { try { return (typeof globalData !== 'undefined') ? globalData : window.globalData; } catch (e) { return null; } }
@@ -6329,7 +6329,6 @@
     return 'bank';
   }
   window.kpAccKind = kindOf;
-  function grouped() { return isOwner(); }
   /* susun ulang isi #account-grid menjadi kelompok (judul + dek/kisi per kelompok) */
   function regroup(g, cs, stack) {
     var gridCls = g.getAttribute('data-kpgrid') || g.className.replace(/\bkpst\b|\bkpgrp\b/g, '').trim();
@@ -6413,10 +6412,14 @@
       else { var n = dcards(d).length; d.pos = ((Math.round(t) % n) + n) % n; paint(d, d.pos); try { sessionStorage.setItem('KP_DECK_' + d.kind, nameOf(dcards(d)[d.pos])); } catch (e2) {} }
     })(t0);
   }
+  /* petunjuk geser tampil sampai pengguna pernah menggeser kartu */
+  var HKEY = 'KP_ACC_HINT';
+  function hintSeen() { try { return localStorage.getItem(HKEY) === '1'; } catch (e) { return true; } }
+  function hintDone() { if (hintSeen()) return; try { localStorage.setItem(HKEY, '1'); } catch (e) {} var g = grid(); if (g) hint(g, false); }
   function hint(g, show) {
     var h = g.parentElement.querySelector('.kpst-hint');
     if (!show) { if (h) h.remove(); return; }
-    if (!h) { h = document.createElement('p'); h.className = 'kpst-hint'; h.innerHTML = '<span class="material-symbols-outlined">swap_vert</span>Geser naik / turun untuk ganti kartu'; g.after(h); }
+    if (!h) { h = document.createElement('p'); h.className = 'kpst-hint'; h.innerHTML = '<span class="material-symbols-outlined">swap_vert</span>Geser naik/turun: ganti kartu. Kiri/kanan: ganti kelompok'; g.after(h); }
   }
   var CHIP = '<svg viewBox="0 0 46 35" aria-hidden="true"><defs><linearGradient id="kpchipg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e27a"/><stop offset=".5" stop-color="#d4a82f"/><stop offset="1" stop-color="#f3d36b"/></linearGradient></defs>'
     + '<rect x=".5" y=".5" width="45" height="34" rx="6" fill="url(#kpchipg)" stroke="#a87f1c" stroke-width=".8"/>'
@@ -6469,11 +6472,12 @@
       el.style.setProperty('--top', (n > 1 ? TOP : 6) + 'px');
       d.pos = pickDefault(d, dc); decks.push(d); paint(d, d.pos);
     });
-    dress(cs, true); hint(g, false); toggleBtn();
+    dress(cs, true); hint(g, !hintSeen()); toggleBtn();
   }
   function toggleBtn() {
-    var badge = document.getElementById('account-count-badge'); if (!badge || !isOwner()) return;
+    var badge = document.getElementById('account-count-badge'); if (!badge) return;
     var row = badge.parentElement, b = row.querySelector('.kpst-tg');
+    if (cards().length < 2) { if (b) b.remove(); return; }
     if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'kpst-tg'; b.onclick = function () { setOn(!on()); layout(); }; row.appendChild(b); }
     b.innerHTML = on() ? '<span class="material-symbols-outlined">grid_view</span>Grid' : '<span class="material-symbols-outlined">stacks</span>Tumpuk';
   }
@@ -6498,6 +6502,7 @@
   function up(e) {
     if (!drag || (e && e.pointerId !== drag.id)) return;
     var r = drag; drag = null;
+    if (r.lock) hintDone();
     if (r.lock === 'x') { justDragged = Date.now(); r.d.el.style.transform = ''; r.d.el.style.opacity = ''; if (Math.abs(r.dx || 0) > 50) switchGroup((r.dx || 0) < 0 ? 1 : -1); return; }
     if (r.lock !== 'y' || dcards(r.d).length < 2) { if (r.lock == null) r.d.pos = r.p0; return; }
     justDragged = Date.now();
@@ -7086,18 +7091,19 @@
 })();
   </script>
   <script>
-/* Uji coba (khusus pemilik): tampilan kartu ala dompet.
+/* Untuk semua pengguna: tampilan kartu ala dompet.
    - Template kartu buatan sendiri per bank (warna khas + motif + nama bank sebagai teks biasa, tanpa logo/desain resmi).
    - Pengguna bisa mengunggah gambar kartunya sendiri sebagai latar kartu.
    - Jenis akun (Rekening Bank / E-wallet / Tunai) bisa diatur di Setup Database. */
 (function () {
   'use strict';
   function $(id) { return document.getElementById(id); }
-  function isOwner() { try { var l = typeof getSavedLicense === 'function' ? getSavedLicense() : null; return !!(l && l.isOwner === true); } catch (e) { return false; } }
   function G() { try { return (typeof globalData !== 'undefined') ? globalData : window.globalData; } catch (e) { return null; } }
   function det(acc) { var g = G(); if (!g) return {}; if (!g.accountDetails) g.accountDetails = {}; if (!g.accountDetails[acc]) g.accountDetails[acc] = { bankName: acc, accNo: '-', owner: '-' }; return g.accountDetails[acc]; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function save() { try { saveStorageData(); } catch (e) {} try { renderDashboard(); } catch (e) {} }
+  /* hanya terima gambar hasil olahan sendiri (data JPEG/PNG/WebP base64) */
+  function okImg(v) { return typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(v) ? v : ''; }
   function css() {
     if ($('kpca-css')) return;
     var s = document.createElement('style'); s.id = 'kpca-css';
@@ -7107,6 +7113,8 @@
       '#account-grid .acc-card > .kpca-wm, .acc-card .kpca-wm{position:absolute!important;right:14px;bottom:8px;z-index:0!important;font-family:"Inter Display",Inter,sans-serif;font-weight:900;font-style:italic;font-size:30px;letter-spacing:-.5px;color:rgba(255,255,255,.28);pointer-events:none;white-space:nowrap;max-width:70%;overflow:hidden;text-overflow:ellipsis}',
       'body:not(.kpclr) .acc-card .kpca-wm{color:color-mix(in srgb,var(--acc-color) 30%,transparent)}',
       '#account-grid.kpst .acc-card .kpca-wm{font-size:40px;bottom:12px;right:18px}',
+      /* kisi: kartu kecil, nama bank samar menimpa saldo & nomor rekening */
+      '#account-grid:not(.kpst) .acc-card .kpca-wm{display:none}',
       /* gambar kartu milik pengguna */
       '#account-grid .acc-card.kpca-img{background:#0f172a var(--kpca-img) center/cover no-repeat!important;border:0!important}',
       '.acc-card.kpca-img::before{content:"";position:absolute!important;inset:0!important;left:0!important;top:0!important;width:auto!important;height:auto!important;border-radius:0!important;opacity:1!important;background:linear-gradient(180deg,rgba(2,6,23,.62),rgba(2,6,23,.05) 48%,rgba(2,6,23,.45))!important}',
@@ -7140,12 +7148,11 @@
     return '';
   }
   function art() {
-    if (!isOwner()) return;
     css();
     Array.prototype.forEach.call(document.querySelectorAll('#account-grid .acc-card'), function (c) {
       var acc = c.getAttribute('data-acc') || ((c.querySelector('.acc-card-name') || {}).textContent || '').trim();
       var d = (G() && G().accountDetails && G().accountDetails[acc]) || {};
-      var img = d.cardImg;
+      var img = okImg(d.cardImg);
       c.classList.toggle('kpca-img', !!img);
       if (img) c.style.setProperty('--kpca-img', 'url("' + img + '")'); else c.style.removeProperty('--kpca-img');
       c.classList.toggle('kpca-tpl', !img);
@@ -7165,7 +7172,12 @@
           var sx = (w - sw) / 2, sy = (h - sh) / 2, W = 560, Hh = Math.round(W / R);
           var c = document.createElement('canvas'); c.width = W; c.height = Hh;
           var x = c.getContext('2d'); x.fillStyle = '#0f172a'; x.fillRect(0, 0, W, Hh); x.drawImage(im, sx, sy, sw, sh, 0, 0, W, Hh);
-          URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.78));
+          URL.revokeObjectURL(u); 
+          /* maks. sekitar 45 KB per kartu supaya penyimpanan & sinkron tetap ringan */
+          var q = 0.78, out = c.toDataURL('image/jpeg', q);
+          while (out.length > 60000 && q > 0.3) { q -= 0.12; out = c.toDataURL('image/jpeg', q); }
+          if (out.length > 60000) { var c2 = document.createElement('canvas'); c2.width = 400; c2.height = Math.round(400 / R); c2.getContext('2d').drawImage(c, 0, 0, c2.width, c2.height); out = c2.toDataURL('image/jpeg', 0.45); }
+          res(out);
         } catch (e) { rej(e); }
       };
       im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('format')); };
@@ -7175,13 +7187,13 @@
   var KINDS = [['bank', 'Rekening Bank'], ['ewallet', 'E-wallet'], ['tunai', 'Tunai']];
   function setupRow(wrap, acc) {
     function paint() {
-      var d = det(acc), k = d.kind || (window.kpAccKind ? kpAccKind(acc) : 'bank');
+      var d = det(acc), img = okImg(d.cardImg), k = d.kind || (window.kpAccKind ? kpAccKind(acc) : 'bank');
       wrap.innerHTML = '<div class="kpca-row"><span class="kpca-lbl">Jenis akun</span><span class="kpca-seg">' +
         KINDS.map(function (x) { return '<button type="button" data-k="' + x[0] + '" class="' + (x[0] === k ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</span></div>' +
         '<div class="kpca-row"><span class="kpca-lbl">Gambar kartu</span>' +
-        (d.cardImg ? '<span class="kpca-thumb" style="background-image:url(\'' + d.cardImg + '\')"></span>' : '') +
-        '<button type="button" class="kpca-btn up"><span class="material-symbols-outlined">add_photo_alternate</span>' + (d.cardImg ? 'Ganti' : 'Unggah gambar') + '</button>' +
-        (d.cardImg ? '<button type="button" class="kpca-btn del"><span class="material-symbols-outlined">delete</span>Hapus</button>' : '') +
+        (img ? '<span class="kpca-thumb" style="background-image:url(\'' + img + '\')"></span>' : '') +
+        '<button type="button" class="kpca-btn up"><span class="material-symbols-outlined">add_photo_alternate</span>' + (img ? 'Ganti' : 'Unggah gambar') + '</button>' +
+        (img ? '<button type="button" class="kpca-btn del"><span class="material-symbols-outlined">delete</span>Hapus</button>' : '') +
         '<input type="file" accept="image/*" hidden></div>' +
         '<p class="kpca-note">Gambar dipotong otomatis seukuran kartu ATM. Tutupi dulu nomor kartu, masa berlaku & CVV sebelum mengunggah foto kartu asli.</p>';
     }
@@ -7198,7 +7210,7 @@
     paint();
   }
   function decorate() {
-    var box = $('setup-account-list'); if (!box || !isOwner()) return;
+    var box = $('setup-account-list'); if (!box) return;
     var g = G(); if (!g || !g.accounts) return;
     css();
     Array.prototype.forEach.call(box.children, function (card, idx) {
