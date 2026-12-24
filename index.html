@@ -12915,6 +12915,12 @@
 
       if (isAlreadyPassed) {
         markUserSessionAuthenticated();
+        // Samakan centang "Ingatkan di HP ini" dengan pengaturan tersimpan, supaya pengaturan itu
+        // tidak hilang sendiri saat masuk lagi setelah menekan tombol Kunci.
+        try {
+          let remOn = localStorage.getItem("KEUANGANKU_REMEMBER_PIN") === "true";
+          ['bumper-remember-pin', 'bumper-remember-text'].forEach(id => { let c = document.getElementById(id); if (c) c.checked = remOn; });
+        } catch(eRem) {}
         if (splashScreen) {
           splashScreen.classList.add('hidden', 'opacity-0');
           splashScreen.style.display = 'none';
