@@ -1153,11 +1153,19 @@
     '.kpbell-body{overflow-y:auto;padding:12px 14px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}' +
     '.kpbell-empty{text-align:center;padding:26px 10px;color:var(--ui-muted,#667085);font-size:13px}.kpbell-empty .material-symbols-outlined{font-size:40px;color:#10b981;display:block;margin-bottom:6px}' +
     '#kpbell-sheet #due-date-alert-container>div,#kpbell-sheet #receivable-alert-container>div{flex-wrap:wrap;row-gap:10px}#kpbell-sheet #due-date-alert-container>div>div:first-child,#kpbell-sheet #receivable-alert-container>div>div:first-child{flex:1 1 100%}#kpbell-sheet #due-date-alert-container>div>div:last-child,#kpbell-sheet #receivable-alert-container>div>div:last-child{flex:1 1 100%;justify-content:flex-end}' +
-    '#kpbell-sheet #due-date-alert-container:empty,#kpbell-sheet #receivable-alert-container:empty{display:none}';
+    '#kpbell-sheet #due-date-alert-container:empty,#kpbell-sheet #receivable-alert-container:empty,#kp-storage-alert-container:empty{display:none}' +
+    '.kpgs{background:var(--ui-card,#fff);color:var(--ui-text,#101828);border:1px solid var(--ui-border,#e5e7eb);border-left:4px solid #f59e0b;border-radius:16px;padding:12px 14px;box-shadow:var(--ui-shadow,0 1px 2px rgba(16,24,40,.06))}' +
+    '.kpgs.full{border-left-color:#f43f5e}.kpgs-top{display:flex;gap:10px;align-items:flex-start}' +
+    '.kpgs-ic{flex:none;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(245,158,11,.14);color:#d97706}.kpgs-ic .material-symbols-outlined{font-size:20px}' +
+    '.kpgs.full .kpgs-ic{background:rgba(244,63,94,.14);color:#e11d48}' +
+    '.kpgs h4{font-size:14px;font-weight:700;margin:0;color:var(--ui-text,#101828)}.kpgs p{font-size:12px;line-height:1.45;margin:3px 0 0;color:var(--ui-muted,#667085)}.kpgs p b{color:var(--ui-text,#101828);font-weight:600}' +
+    '.kpgs-bar{height:6px;border-radius:6px;background:var(--ui-card-2,#f1f5f9);overflow:hidden;margin-top:10px}.kpgs-bar i{display:block;height:100%;border-radius:6px;background:#f59e0b}.kpgs.full .kpgs-bar i{background:#f43f5e}' +
+    '.kpgs-act{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:12px}.kpgs-act button{font-size:12px;font-weight:700;padding:8px 13px;border-radius:10px;cursor:pointer}' +
+    '.kpgs-act .a{background:var(--ui-brand,#2563eb);color:#fff}.kpgs-act .b{background:transparent;color:var(--ui-muted,#667085);border:1px solid var(--ui-border,#e5e7eb)}';
   var btn, badge, ov, sheet, body, empty, last = 0, moved = false;
   function count() {
     var n = 0;
-    ['due-date-alert-container', 'receivable-alert-container'].forEach(function (id) {
+    ['kp-storage-alert-container', 'due-date-alert-container', 'receivable-alert-container'].forEach(function (id) {
       var c = $(id); if (!c) return;
       Array.prototype.forEach.call(c.children, function (x) { if (!x.classList.contains('hidden') && getComputedStyle(x).display !== 'none') n++; });
     });
@@ -1190,12 +1198,13 @@
     ov = document.createElement('div'); ov.id = 'kpbell-ov';
     sheet = document.createElement('div'); sheet.id = 'kpbell-sheet';
     sheet.setAttribute('role', 'dialog'); sheet.setAttribute('aria-label', 'Pengingat');
-    sheet.innerHTML = '<div class="kpbell-grab"></div><div class="kpbell-head"><div><b>Pengingat</b><small>Jatuh tempo utang, tagihan, dan cicilan piutang</small></div>' +
+    sheet.innerHTML = '<div class="kpbell-grab"></div><div class="kpbell-head"><div><b>Pengingat</b><small>Jatuh tempo, tagihan, cicilan, dan peringatan penting</small></div>' +
       '<button type="button" class="kpbell-x" aria-label="Tutup"><span class="material-symbols-outlined">close</span></button></div>' +
       '<div class="kpbell-body"><div class="kpbell-empty"><span class="material-symbols-outlined">task_alt</span>Tidak ada pengingat saat ini.</div></div>';
     document.body.appendChild(ov); document.body.appendChild(sheet);
     body = sheet.querySelector('.kpbell-body'); empty = sheet.querySelector('.kpbell-empty');
-    body.appendChild(a); body.appendChild(b); moved = true;
+    var g = document.createElement('div'); g.id = 'kp-storage-alert-container';
+    body.appendChild(g); body.appendChild(a); body.appendChild(b); moved = true;
     btn.addEventListener('click', function () { if (sheet.classList.contains('on')) close(); else open(); });
     ov.addEventListener('click', close);
     sheet.querySelector('.kpbell-x').addEventListener('click', close);
@@ -1207,6 +1216,8 @@
     var mo = new MutationObserver(function () { setTimeout(update, 0); });
     mo.observe(a, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
     mo.observe(b, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    mo.observe(g, { childList: true });
+    try { if (typeof window.kpRenderGoogleStorageCard === 'function') window.kpRenderGoogleStorageCard(); } catch (eGs) {}
     update();
     return true;
   }
@@ -13287,6 +13298,79 @@
         return Number(q.limit) > 0 && Number(q.usage) >= Number(q.limit);
       } catch (e) { return false; }
     }
+    // PERINGATAN DINI: penyimpanan Google pengguna hampir penuh (mulai 90%). Tampil di Pengingat (ikon lonceng).
+    // Diperiksa paling sering 12 jam sekali, langsung dari perangkat ke Google dengan izin pengguna sendiri
+    // (tidak lewat server lisensi). Tidak berlaku untuk akun demo.
+    const GSTORE_KEY = 'KEUANGANKU_GSTORAGE', GSTORE_SNOOZE = 'KEUANGANKU_GSTORAGE_SNOOZE';
+    function kpGoogleStorageState() {
+      try { return JSON.parse(localStorage.getItem(GSTORE_KEY) || 'null'); } catch (e) { return null; }
+    }
+    async function kpGoogleStorageWatch(force) {
+      try {
+        let token = getValidGoogleToken();
+        let st = kpGoogleStorageState();
+        let fresh = st && (Date.now() - Number(st.at || 0)) < 12 * 3600 * 1000;
+        if (token && localStorage.getItem('KEUANGANKU_IS_DEMO_MODE') !== 'true' && (force === true || !fresh) && !window.__kpGsBusy) {
+          window.__kpGsBusy = true;
+          try {
+            let r = await driveFetch('https://www.googleapis.com/drive/v3/about?fields=storageQuota', { headers: { 'Authorization': 'Bearer ' + token } });
+            if (r.ok) {
+              let q = (await r.json()).storageQuota || {};
+              localStorage.setItem(GSTORE_KEY, JSON.stringify({ used: Number(q.usage) || 0, limit: Number(q.limit) || 0, at: Date.now() }));
+            }
+          } finally { window.__kpGsBusy = false; }
+        }
+      } catch (e) {}
+      kpRenderGoogleStorageCard();
+    }
+    function kpRenderGoogleStorageCard() {
+      try {
+        let box = document.getElementById('kp-storage-alert-container');
+        if (!box) return;
+        let st = kpGoogleStorageState();
+        let ses = (typeof getGoogleSession === 'function') ? getGoogleSession() : null;
+        let pct = (st && st.limit > 0) ? Math.floor(st.used / st.limit * 100) : 0;
+        let show = pct >= 90 && !!(ses && ses.email) && isUserAuthenticated() &&
+                   localStorage.getItem('KEUANGANKU_IS_DEMO_MODE') !== 'true' &&
+                   (Date.now() - Number(st.at || 0)) < 14 * 86400000; // hasil periksa yang sudah lama tidak dipakai
+        if (show) {
+          // "Nanti saja": sembunyi 7 hari (1 hari bila sudah 97% ke atas), muncul lagi bila pemakaian naik 3%
+          let z = null; try { z = JSON.parse(localStorage.getItem(GSTORE_SNOOZE) || 'null'); } catch (e) {}
+          let lama = (pct >= 97 ? 1 : 7) * 86400000;
+          if (z && (Date.now() - Number(z.at || 0)) < lama && pct < Number(z.pct || 0) + 3) show = false;
+        }
+        if (!show) { if (box.firstChild) box.innerHTML = ''; return; }
+        let gb = n => (n / 1073741824).toLocaleString('id-ID', { maximumFractionDigits: 1 });
+        let full = pct >= 100;
+        let tgl = new Date(Number(st.at)).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+        let html = '<div class="kpgs' + (full ? ' full' : '') + '" data-pct="' + pct + '"><div class="kpgs-top"><div class="kpgs-ic"><span class="material-symbols-outlined">' + (full ? 'error' : 'warning') + '</span></div><div style="flex:1;min-width:0">' +
+          '<h4>Penyimpanan Google ' + (full ? 'penuh' : 'hampir penuh') + '</h4>' +
+          '<p>Terpakai <b>' + gb(st.used) + ' dari ' + gb(st.limit) + ' GB (' + Math.min(pct, 100) + '%)</b>. ' +
+          (full ? 'Data baru tidak bisa disimpan ke Google sampai ada ruang kosong.' : 'Kalau sampai penuh, data baru tidak tersimpan ke Google dan perangkat Anda yang lain tidak ikut berubah.') + '</p>' +
+          '<p>Kosongkan ruang di Google Drive, Gmail, atau Google Foto. Diperiksa ' + tgl + '.</p>' +
+          '<div class="kpgs-bar"><i style="width:' + Math.min(pct, 100) + '%"></i></div></div></div>' +
+          '<div class="kpgs-act"><button type="button" class="b" onclick="kpSnoozeGoogleStorage()">Nanti saja</button><button type="button" class="a" onclick="kpOpenGoogleStorage()">Kosongkan ruang</button></div></div>';
+        if (box.innerHTML !== html) box.innerHTML = html;
+        // Pemberitahuan singkat, paling sering sekali sehari
+        let last = Number(localStorage.getItem('KEUANGANKU_GSTORAGE_TOAST_AT') || 0);
+        if (Date.now() - last > 86400000) {
+          localStorage.setItem('KEUANGANKU_GSTORAGE_TOAST_AT', String(Date.now()));
+          try { showSyncToast('⚠️ Penyimpanan Google ' + (full ? 'penuh' : 'hampir penuh (' + pct + '%)') + '. Lihat Pengingat (ikon lonceng).'); } catch (eT) {}
+        }
+      } catch (e) {}
+    }
+    function kpSnoozeGoogleStorage() {
+      try {
+        let st = kpGoogleStorageState();
+        let pct = (st && st.limit > 0) ? Math.floor(st.used / st.limit * 100) : 0;
+        localStorage.setItem(GSTORE_SNOOZE, JSON.stringify({ pct: pct, at: Date.now() }));
+      } catch (e) {}
+      kpRenderGoogleStorageCard();
+    }
+    function kpOpenGoogleStorage() {
+      try { window.open('https://one.google.com/storage', '_blank', 'noopener'); } catch (e) {}
+    }
+
     const STORAGE_FULL_MSG = "Penyimpanan Google Anda penuh\n\nGoogle menolak menyimpan data baru, jadi perubahan di perangkat ini belum sampai ke perangkat lain. Data tetap tersimpan di perangkat ini.\n\nKosongkan ruang di Google Drive, Gmail, atau Google Foto, lalu ketuk ikon awan lagi. Sementara itu, buat cadangan lewat Data & Cadangan › Cadangkan File (.json).";
     // Dipanggil saat data yang dikirim terbukti tidak tersimpan. Pesan lengkap sekali per sesi; ikon awan tetap kuning.
     function notifySaveFailed(full) {
@@ -13312,8 +13396,9 @@
         try {
           await writeGlobalDataToByodbSheet(token, sheetId);
           window.__kpSaveFail = '';
+          kpGoogleStorageWatch();
         } catch(e) {
-          if (String(e && e.message || e).indexOf('STORAGE_FULL') !== -1) { notifySaveFailed(true); return jsonResponse({ status: 'storage_full' }); }
+          if (String(e && e.message || e).indexOf('STORAGE_FULL') !== -1) { notifySaveFailed(true); kpGoogleStorageWatch(true); return jsonResponse({ status: 'storage_full' }); }
           if (String(e && e.message || e).indexOf('AUTH_REQUIRED') !== -1) {
             let s = getGoogleSession(); if (s) { s.tokenExpiresAt = 1; saveGoogleSession(s); }
             return jsonResponse({ status: 'needs_google' });
@@ -13327,6 +13412,7 @@
         let s = getGoogleSession(); if (s) { s.tokenExpiresAt = 1; saveGoogleSession(s); }
         return jsonResponse({ status: 'needs_google' });
       }
+      kpGoogleStorageWatch();
       return jsonResponse(doc || { status: 'empty', accounts: [], recentHistory: [] });
     }
 
@@ -15364,6 +15450,8 @@ function hideSplashScreenAndTriggerAlerts() {
         if (typeof checkReceivableAlerts === 'function') checkReceivableAlerts();
         if (typeof checkNotifPermissionBanner === 'function') checkNotifPermissionBanner();
       }
+      // Peringatan dini penyimpanan Google (tidak mengganggu pembukaan aplikasi)
+      setTimeout(() => { try { kpGoogleStorageWatch(); } catch (eGs) {} }, 4000);
     }
 
     function kpStartApp() {
@@ -17661,7 +17749,7 @@ function formatReadableSheets(ss, parsed) {
         if (gUser.tokenExpiresAt && Date.now() > Number(gUser.tokenExpiresAt) - 60000) return; // sesi Google habis: lewati diam-diam
         clearTimeout(driveBackupTimer);
         driveBackupTimer = setTimeout(() => {
-          writeGlobalDataToByodbSheet(gUser.accessToken, sheetId).catch(e => console.warn('Salinan Drive otomatis dilewati:', e));
+          writeGlobalDataToByodbSheet(gUser.accessToken, sheetId).then(() => kpGoogleStorageWatch()).catch(e => console.warn('Salinan Drive otomatis dilewati:', e));
         }, 8000);
       } catch(e) {}
     }
@@ -22456,19 +22544,25 @@ function formatReadableSheets(ss, parsed) {
           let dataUrl = e.target.result;
           let img = new Image();
           img.onload = () => {
-            // Resolusi 900px sangat tajam untuk membaca struk transfer bank/nota, namun berukuran sangat hemat (30-60 KB)
-            let maxDim = 900;
-            let w = img.width, h = img.height;
-            if (w > maxDim || h > maxDim) {
-              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
-              else { w = Math.round((w * maxDim) / h); h = maxDim; }
-            }
-            let canvas = document.createElement('canvas');
-            canvas.width = w;
-            canvas.height = h;
-            let ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-            let compressedData = canvas.toDataURL('image/jpeg', 0.65);
+            // Foto diperkecil otomatis: sisi terpanjang 900 px (tulisan struk tetap terbaca jelas), JPEG.
+            // Foto kamera 3-6 MB menjadi sekitar 40-60 KB. Foto yang sangat ramai dibatasi sekitar 90 KB.
+            const perkecil = (maxDim, mutu) => {
+              let w = img.width, h = img.height;
+              if (w > maxDim || h > maxDim) {
+                if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                else { w = Math.round((w * maxDim) / h); h = maxDim; }
+              }
+              let canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              let ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); // gambar berlatar transparan tidak menjadi hitam
+              ctx.drawImage(img, 0, 0, w, h);
+              return canvas.toDataURL('image/jpeg', mutu);
+            };
+            let compressedData = perkecil(900, 0.55);
+            if (compressedData.length > 120000) compressedData = perkecil(900, 0.46);
+            if (compressedData.length > 120000) compressedData = perkecil(800, 0.46);
             resolve({
               id: 'att_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
               name: file.name.replace(/\.(heic|heif|png|webp)$/i, '.jpg'),
@@ -22477,7 +22571,14 @@ function formatReadableSheets(ss, parsed) {
               size: formatBytes(compressedData.length * 0.75)
             });
           };
-          img.onerror = () => {
+          img.onerror = async () => {
+            // Foto tidak bisa dibaca perangkat ini (mis. format HEIC), jadi tidak bisa diperkecil.
+            // Berkas asli berukuran besar TIDAK disimpan apa adanya, karena satu foto saja bisa memenuhi penyimpanan.
+            if ((blobToProcess.size || file.size) > 300 * 1024) {
+              try { await kpAlert(`Foto "${file.name}" tidak bisa diperkecil di perangkat ini karena formatnya tidak didukung, jadi tidak dilampirkan.\n\nCaranya: buka foto itu, ambil tangkapan layar (screenshot), lalu lampirkan tangkapan layarnya.`); } catch (eAl) {}
+              resolve(null);
+              return;
+            }
             resolve({
               id: 'att_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
               name: file.name,

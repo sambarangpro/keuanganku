@@ -1,4 +1,4 @@
-const CACHE_NAME = 'keuanganku-pwa-v6.88';
+const CACHE_NAME = 'keuanganku-pwa-v6.89';
 // Berkas dari luar (font, Chart.js, dll.) disimpan terpisah dan TIDAK ikut dihapus setiap versi baru,
 // supaya tidak diunduh ulang (font ikon saja lebih dari 1 MB).
 const STATIC_CACHE = 'keuanganku-luar-v1';
