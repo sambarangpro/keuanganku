@@ -2,6 +2,104 @@
 <html class="light" lang="id">
 <head>
   <script>
+/* Database besar. Ruang localStorage iPhone/iPad hanya sekitar 5 MB (setengah dari Chrome di Android/laptop).
+   Bila database (dengan foto nota) tidak muat, isinya disimpan di IndexedDB perangkat ini, yang jauh lebih lega.
+   Kode lain tetap memakai localStorage seperti biasa: pemindahan terjadi di sini, hanya untuk kunci di daftar BIG. */
+(function () {
+  if (window.kpBigDb) return;
+  var BIG = { KEUANGANKU_DB_V21: 1, KEUANGANKU_USER_REAL_BACKUP: 1, KEUANGANKU_DB_PREV_ACCOUNT: 1, KEUANGANKU_DB_BEFORE_REPLACE: 1, KEUANGANKU_DB_BEFORE_REPLACE_2: 1 };
+  var MARK = 'KEUANGANKU_DB_BESAR', NAME = 'keuanganku-besar', STORE = 'kv';
+  var P = Storage.prototype, _set = P.setItem, _get = P.getItem, _rem = P.removeItem, _clr = P.clear;
+  var mem = Object.create(null), inIdb = Object.create(null), touched = Object.create(null);
+  var dbp = null, closed = false, warned = false, asked = false;
+  var api = window.kpBigDb = { done: false, failed: false, ready: null, keys: function () { return Object.keys(mem); } };
+  function isLS(o) { try { return o === window.localStorage; } catch (e) { return false; } }
+  function has(k) { return Object.prototype.hasOwnProperty.call(BIG, k); }
+  function saveMarks() {
+    try { var k = Object.keys(inIdb); if (k.length) _set.call(window.localStorage, MARK, JSON.stringify(k)); else _rem.call(window.localStorage, MARK); } catch (e) {}
+  }
+  function open() {
+    if (dbp) return dbp;
+    dbp = new Promise(function (ok, no) {
+      try {
+        var rq = indexedDB.open(NAME, 1);
+        rq.onupgradeneeded = function () { try { rq.result.createObjectStore(STORE); } catch (e) {} };
+        rq.onsuccess = function () { ok(rq.result); };
+        rq.onerror = function () { no(rq.error || new Error('IndexedDB')); };
+        rq.onblocked = function () { no(new Error('IndexedDB blocked')); };
+      } catch (e) { no(e); }
+    });
+    dbp.catch(function () { dbp = null; });
+    return dbp;
+  }
+  function run(mode, fn) {
+    return open().then(function (db) {
+      return new Promise(function (ok, no) {
+        var out, t = db.transaction(STORE, mode);
+        t.oncomplete = function () { ok(out); };
+        t.onerror = t.onabort = function () { no(t.error || new Error('IndexedDB')); };
+        out = fn(t.objectStore(STORE));
+      });
+    });
+  }
+  function warn(e) {
+    api.failed = true;
+    console.warn('kpBigDb: data tidak bisa disimpan di perangkat ini:', e);
+    if (warned) return; warned = true;
+    setTimeout(function () { try { if (typeof showSyncToast === 'function') showSyncToast('⚠️ Penyimpanan perangkat ini penuh. Data tetap dikirim ke Cloud; jangan tutup aplikasi sampai ikon awan berhenti berputar.'); } catch (e2) {} }, 1500);
+  }
+  function put(k, v) { return run('readwrite', function (s) { s.put(v, k); }).then(function () { api.failed = false; }, warn); }
+  function del(k) { return run('readwrite', function (s) { s.delete(k); }).catch(function () {}); }
+  function drop(k) { if (inIdb[k]) { delete inIdb[k]; delete mem[k]; saveMarks(); del(k); } }
+
+  P.setItem = function (k, v) {
+    if (!isLS(this) || !has(k)) return _set.apply(this, arguments);
+    v = String(v); touched[k] = 1;
+    try { _set.call(this, k, v); }
+    catch (e) {
+      if (typeof indexedDB === 'undefined' || !indexedDB) throw e;
+      try { _rem.call(this, k); } catch (e2) {}
+      mem[k] = v; inIdb[k] = 1; saveMarks();
+      put(k, v);
+      if (!asked) { asked = true; try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e3) {} }
+      return;
+    }
+    drop(k);
+  };
+  P.getItem = function (k) {
+    if (isLS(this) && (k in mem)) return mem[k];
+    return _get.apply(this, arguments);
+  };
+  P.removeItem = function (k) {
+    if (isLS(this) && has(k)) { touched[k] = 1; drop(k); }
+    return _rem.apply(this, arguments);
+  };
+  P.clear = function () {
+    if (isLS(this)) { Object.keys(inIdb).forEach(function (k) { touched[k] = 1; del(k); }); mem = Object.create(null); inIdb = Object.create(null); }
+    return _clr.apply(this, arguments);
+  };
+
+  // Saat aplikasi dibuka: muat dulu database besar dari IndexedDB, baru aplikasi dimulai (lihat kpStartAppSiap)
+  try { var a = JSON.parse(_get.call(window.localStorage, MARK) || '[]'); if (Array.isArray(a)) a.forEach(function (k) { if (has(k)) inIdb[k] = 1; }); } catch (e) {}
+  var want = Object.keys(inIdb);
+  if (!want.length) { api.done = true; api.ready = Promise.resolve(); return; }
+  var baca = run('readonly', function (s) {
+    var got = {};
+    want.forEach(function (k) { var r = s.get(k); r.onsuccess = function () { if (typeof r.result === 'string') got[k] = r.result; }; });
+    return got;
+  }).then(function (got) {
+    if (closed) return;
+    want.forEach(function (k) {
+      if (touched[k]) return;
+      if (typeof got[k] === 'string') mem[k] = got[k]; else delete inIdb[k];
+    });
+    saveMarks();
+  }, function (e) { console.warn('kpBigDb: gagal membaca data perangkat:', e); });
+  var batas = new Promise(function (ok) { setTimeout(ok, 4000); });
+  api.ready = Promise.race([baca, batas]).then(function () { closed = true; api.done = true; });
+})();
+  </script>
+  <script>
 /* Dialog Keuanganku (pengganti alert / confirm / prompt bawaan browser) */
 (function () {
   if (window.kpPrompt) return;
@@ -13512,7 +13610,15 @@
       if (String(options.method || 'GET').toUpperCase() === 'POST') {
         // Yang ditulis selalu data aplikasi saat ini (globalData), sama seperti isi body pemanggil
         try {
-          await writeGlobalDataToByodbSheet(token, sheetId);
+          let w = await writeGlobalDataToByodbSheet(token, sheetId);
+          if (w && (w.guarded || w.stale)) {
+            // Perangkat ini masih kosong sedangkan Drive berisi data: ambil dulu datanya, jangan menimpa
+            if (Date.now() - (window.__kpGuardAt || 0) > 30000) {
+              window.__kpGuardAt = Date.now();
+              setTimeout(function () { try { lastSyncTimestamp = 0; syncWithCloud(false); } catch (eG) {} }, 400);
+            }
+            return jsonResponse({ status: 'guarded' });
+          }
           window.__kpSaveFail = '';
           kpGoogleStorageWatch();
         } catch(e) {
@@ -15613,9 +15719,15 @@ function hideSplashScreenAndTriggerAlerts() {
     }
     // Aplikasi dimulai begitu halaman selesai dibaca. Dulu menunggu window.onload (semua font, gambar, dan skrip luar
     // selesai dimuat), sehingga PIN tersimpan lama terisi dan aplikasi lama terbuka.
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(kpStartApp, 0); });
-    else setTimeout(kpStartApp, 0);
-    window.addEventListener('load', kpStartApp);
+    // Database besar (tersimpan di IndexedDB) dimuat dulu; di perangkat lain langkah ini langsung lewat.
+    function kpStartAppSiap() {
+      let b = window.kpBigDb;
+      if (b && !b.done && b.ready && typeof b.ready.then === 'function') { b.ready.then(kpStartApp, kpStartApp); return; }
+      kpStartApp();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(kpStartAppSiap, 0); });
+    else setTimeout(kpStartAppSiap, 0);
+    window.addEventListener('load', kpStartAppSiap);
 
     // Auto-Sync Otomatis saat beralih aplikasi / membuka kembali browser tab di HP/Laptop
     document.addEventListener('visibilitychange', () => {
@@ -17122,8 +17234,11 @@ function hideSplashScreenAndTriggerAlerts() {
         }
       } catch(err) {
         console.warn("Auto-sync background error:", err);
-        setSyncStatus('error', 'Koneksi Terganggu');
-        if (isManualClick) showSyncToast("Sinkron gagal: koneksi ke Cloud terganggu. Periksa internet lalu ketuk ☁ lagi.");
+        let penuh = /penyimpanan perangkat penuh|quota/i.test(String((err && (err.message || err.name)) || err));
+        setSyncStatus('error', penuh ? 'Penyimpanan Penuh' : 'Koneksi Terganggu');
+        if (isManualClick) showSyncToast(penuh
+          ? "Data dari Cloud tidak bisa disimpan: penyimpanan perangkat ini penuh. Data Anda tetap aman di Cloud."
+          : "Sinkron gagal: koneksi ke Cloud terganggu. Periksa internet lalu ketuk ☁ lagi.");
       } finally {
         isSyncing = false;
         if (window.__kpSyncQ) { window.__kpSyncQ = false; lastSyncTimestamp = 0; setTimeout(function () { syncWithCloud(true); }, 60); }
@@ -24412,7 +24527,11 @@ async function handleGoogleRedirectReturn() {
   }
   await processGoogleLoginToken(token);
 }
-window.addEventListener('load', () => { setTimeout(() => { handleGoogleRedirectReturn(); }, 1200); });
+window.addEventListener('load', () => {
+  let siap = (window.kpBigDb && window.kpBigDb.ready) || Promise.resolve();
+  let lanjut = () => { setTimeout(() => { handleGoogleRedirectReturn(); }, 1200); };
+  siap.then(lanjut, lanjut);
+});
 
 function getGoogleSession() {
   try {
@@ -25409,9 +25528,21 @@ async function writeGlobalDataToByodbSheet(accessToken, sheetId) {
 
   // Jangan menimpa Data Utama yang lebih baru dengan salinan data lama perangkat ini.
   // (Sinkron drive:// sudah membandingkan sendiri sebelum menulis.)
-  if (!isDriveCloudUrl(globalData && globalData.cloudUrl)) {
-    let existing = null;
-    try { existing = await readByodbDoc(accessToken, sheetId); } catch(eRd) {}
+  // Perangkat yang datanya MASIH KOSONG (belum berhasil mengambil data akun: tanpa transaksi dan tanpa catatan hapus)
+  // tidak boleh mengosongkan database yang sudah berisi. Dulu iPad yang gagal menyimpan data menimpa Drive dengan data kosong.
+  let lokalKosong = !((globalData && globalData.recentHistory) || []).length && !((globalData && globalData.deletedTxKeys) || []).length;
+  if (!isDriveCloudUrl(globalData && globalData.cloudUrl) || lokalKosong) {
+    let existing = null, gagalBaca = false;
+    try { existing = await readByodbDoc(accessToken, sheetId); } catch(eRd) { gagalBaca = true; }
+    if (lokalKosong && (gagalBaca || (existing && existing.__needsGoogle))) {
+      console.info('Penulisan ke Drive ditunda: isi database di Drive belum bisa diperiksa.');
+      return { success: false, guarded: true, sheetId: sheetId };
+    }
+    // "Jadikan Data Utama" (generasi lebih baru, sudah dikonfirmasi pengguna) tetap boleh menimpa
+    if (lokalKosong && existing && (existing.recentHistory || []).length > 0 && masterEpochOf(existing) >= masterEpochOf(globalData)) {
+      console.info('Penulisan ke Drive dibatalkan: perangkat ini masih kosong, database di Drive berisi ' + existing.recentHistory.length + ' transaksi.');
+      return { success: false, guarded: true, sheetId: sheetId };
+    }
     if (masterEpochOf(existing) > masterEpochOf(globalData)) {
       console.info('Salinan Drive dilewati: file berisi Data Utama yang lebih baru.');
       return { success: false, stale: true, sheetId: sheetId };
