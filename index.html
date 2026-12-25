@@ -1070,12 +1070,8 @@
 
   /* ---------- 1) pengingat di Beranda ---------- */
   function dismissed(key) {
-    var ts = ''; try { ts = getLocalDateStr(); } catch (e) {}
-    try {
-      if (sessionStorage.getItem('KEUANGANKU_DISMISSED_ALERT_' + key) === 'true') return true;
-      if (localStorage.getItem('KEUANGANKU_DISMISSED_ALERT_' + key + '_' + ts) === 'true') return true;
-    } catch (e) {}
-    try { if (typeof isAlertDismissedForPeriod === 'function' && isAlertDismissedForPeriod(key)) return true; } catch (e) {}
+    // Hanya hilang bila ditutup (✕) dari lonceng; menutup pop-up awal tidak menghilangkannya
+    try { if (typeof isBellAlertDismissed === 'function') return isBellAlertDismissed(key); } catch (e) {}
     return false;
   }
   function alertHtml(color, icon, title, body, k, amount, key) {
@@ -10289,6 +10285,7 @@
           <input type="checkbox" id="chk-dont-show-due-today" onchange="toggleDismissDueToday(this.checked)" class="rounded border-gray-400 text-primary">
           <span>Jangan tampilkan lagi pop-up ini hari ini</span>
         </label>
+        <span class="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><span class="material-symbols-outlined text-base">notifications</span>Pengingat tetap ada di ikon lonceng</span>
       </div>
     </div>
   </div>
@@ -19754,7 +19751,7 @@ function formatReadableSheets(ss, parsed) {
             </div>
             <div class="flex items-center justify-end gap-1.5 mt-3">
               ${it.alertKey ? `
-                <button type="button" onclick="dismissModalItem('${it.alertKey}')" class="px-3 py-2 rounded-xl text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/10 text-xs font-semibold cursor-pointer" title="Tutup pengingat pos ini">
+                <button type="button" onclick="dismissModalItem('${it.alertKey}')" class="px-3 py-2 rounded-xl text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/10 text-xs font-semibold cursor-pointer" title="Tutup dari pop-up (tetap ada di ikon lonceng)">
                   Tutup
                 </button>
               ` : ''}
@@ -19797,7 +19794,7 @@ function formatReadableSheets(ss, parsed) {
       localStorage.setItem('KEUANGANKU_DUE_MODAL_DISMISSED_DATE', todayStr);
       sessionStorage.setItem('KEUANGANKU_DUE_MODAL_DISMISSED', 'true');
 
-      // Tandai juga semua item yang ada di pop-up sebagai sudah dilihat & ditutup hari ini
+      // Tandai semua pos di pop-up sebagai sudah dilihat hari ini (hanya untuk pop-up; di lonceng tetap tampil)
       if (activeDueModalItems && activeDueModalItems.length > 0) {
         activeDueModalItems.forEach(it => {
           if (it.alertKey) {
@@ -19907,10 +19904,36 @@ function formatReadableSheets(ss, parsed) {
       saveStorageData();
     }
 
+    // PENGINGAT DI IKON LONCENG hanya hilang bila ditutup (✕) dari lonceng itu sendiri (tanda "B~", ikut sinkron).
+    // Menutup POP-UP awal (✕, tombol Tutup per pos, atau "jangan tampilkan hari ini") hanya menyembunyikan pop-up-nya;
+    // tanda lama (KEUANGANKU_DISMISSED_ALERT_* dan dismissedAlerts[kunci|periode]) kini berarti "sudah ditutup dari pop-up".
+    function isBellAlertDismissed(alertKey) {
+      let p = getAlertPeriodKey(alertKey);
+      let synced = globalData && globalData.dismissedAlerts && globalData.dismissedAlerts['B~' + alertKey + '|' + p];
+      let local = false;
+      try { local = localStorage.getItem('KEUANGANKU_BELL_OFF_' + alertKey + '_P_' + p) === 'true'; } catch(e) {}
+      return Boolean(synced || local);
+    }
+    function markBellAlertDismissed(alertKey) {
+      if (!alertKey) return;
+      let p = getAlertPeriodKey(alertKey);
+      try { localStorage.setItem('KEUANGANKU_BELL_OFF_' + alertKey + '_P_' + p, 'true'); } catch(e) {}
+      if (!globalData.dismissedAlerts || typeof globalData.dismissedAlerts !== 'object') globalData.dismissedAlerts = {};
+      globalData.dismissedAlerts['B~' + alertKey + '|' + p] = Date.now();
+    }
+    function isPopupAlertDismissed(alertKey) {
+      try {
+        if (sessionStorage.getItem('KEUANGANKU_DISMISSED_ALERT_' + alertKey) === 'true') return true;
+        if (localStorage.getItem('KEUANGANKU_DISMISSED_ALERT_' + alertKey + '_' + getLocalDateStr()) === 'true') return true;
+      } catch(e) {}
+      return isAlertDismissedForPeriod(alertKey);
+    }
+
     function dismissDueAlert(alertKey) {
       let todayStr = getLocalDateStr();
       localStorage.setItem('KEUANGANKU_DISMISSED_ALERT_' + alertKey + '_' + todayStr, 'true');
       sessionStorage.setItem('KEUANGANKU_DISMISSED_ALERT_' + alertKey, 'true');
+      markBellAlertDismissed(alertKey);
       markAlertDismissedForPeriod(alertKey);
       checkDueDateAlerts();
       checkReceivableAlerts();
@@ -19934,11 +19957,7 @@ function formatReadableSheets(ss, parsed) {
       let alertsHtml = [];
       activeDueModalItems = [];
 
-      const isAlertDismissed = (key) => {
-        return sessionStorage.getItem('KEUANGANKU_DISMISSED_ALERT_' + key) === 'true' ||
-               localStorage.getItem('KEUANGANKU_DISMISSED_ALERT_' + key + '_' + todayStr) === 'true' ||
-               isAlertDismissedForPeriod(key);
-      };
+      const isAlertDismissed = (key) => isBellAlertDismissed(key);
       activeDueModalItems = [];
 
       // Helper untuk cek pembayaran pada bulan dan tahun berjalan
@@ -20350,6 +20369,9 @@ function formatReadableSheets(ss, parsed) {
       container.innerHTML = alertsHtml.join('');
       tidyAlertTitles(container);
 
+      // Pop-up awal hanya memuat pos yang belum ditutup dari pop-up; kartunya di lonceng tetap ada
+      activeDueModalItems = activeDueModalItems.filter(it => !it.alertKey || !isPopupAlertDismissed(it.alertKey));
+
       // Auto-popup modal jika ada utang/tagihan jatuh tempo dan belum ditutup hari ini
       if (activeDueModalItems.length > 0) {
         let isAutoPopupEnabled = localStorage.getItem('KEUANGANKU_AUTO_POPUP_ENABLED') !== 'false';
@@ -20381,11 +20403,7 @@ function formatReadableSheets(ss, parsed) {
       let todayStr = getLocalDateStr();
       let alertsHtml = [];
 
-      const isAlertDismissed = (key) => {
-        return sessionStorage.getItem('KEUANGANKU_DISMISSED_ALERT_' + key) === 'true' ||
-               localStorage.getItem('KEUANGANKU_DISMISSED_ALERT_' + key + '_' + todayStr) === 'true' ||
-               isAlertDismissedForPeriod(key);
-      };
+      const isAlertDismissed = (key) => isBellAlertDismissed(key);
 
       Object.keys(globalData.receivablesData).forEach(k => {
         let item = globalData.receivablesData[k];
