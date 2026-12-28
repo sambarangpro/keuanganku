@@ -4984,7 +4984,216 @@
       return best;
     });
   }
+  /* coretan yang termasuk satu baris hitungan */
+  function strokesOf(s, strokes) {
+    return strokes.filter(function (st) { var b = boxOf(st), cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2; return cx >= s.x0 - 1 && cx <= s.x1 + 1 && cy >= s.y0 - 1 && cy <= s.y1 + 1; });
+  }
   /*GEOM-END*/
+
+  /*GLYPH-START*/
+  /* Belajar bentuk angka dari tulisan pengguna sendiri, lalu menulis jawaban dengan bentuk itu.
+     Contoh tulisan hanya disimpan di perangkat ini (tidak ikut sinkron, tidak dikirim ke mana pun). */
+  var G = (function () {
+    var LS = 'KEUANGANKU_CALC_GLYPHS', MAXS = 5, lib = null, KS = [0, 0.15, 0.3, 0.45, 0.6, -0.15, -0.3];
+    function store() { try { return window.localStorage; } catch (e) { return null; } }
+    function load() {
+      if (lib) return lib;
+      lib = { g: {}, gap: 0.14 };
+      try { var o = JSON.parse(store().getItem(LS) || 'null'); if (o && o.v === 1 && o.g && typeof o.g === 'object') { lib.g = o.g; if (o.gap > 0) lib.gap = o.gap; } } catch (e) {}
+      return lib;
+    }
+    function save() { try { store().setItem(LS, JSON.stringify({ v: 1, g: lib.g, gap: lib.gap })); } catch (e) {} }
+    function reset() { lib = { g: {}, gap: 0.14 }; try { store().removeItem(LS); } catch (e) {} }
+    function median(a) { var b = a.slice().sort(function (x, y) { return x - y; }), n = b.length; return !n ? 0 : n % 2 ? b[(n - 1) / 2] : (b[n / 2 - 1] + b[n / 2]) / 2; }
+    function r3(n) { return Math.round(n * 1000) / 1000; }
+    function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    /* dua coretan dianggap satu huruf bila bertumpuk mendatar (dua garis "=", silang "x", batang dan palang "4") */
+    function joinable(a, b, Hs) {
+      var wa = a.x1 - a.x0, wb = b.x1 - b.x0, n = wa <= wb ? a : b, w = wa <= wb ? b : a;
+      var nw = n.x1 - n.x0, ww = w.x1 - w.x0;
+      var ov = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+      var ha = a.y1 - a.y0, hb = b.y1 - b.y0, ta = wa < 0.28 * Hs && ha < 0.28 * Hs, tb = wb < 0.28 * Hs && hb < 0.28 * Hs;
+      if ((ta && !tb && hb >= 0.5 * Hs) || (tb && !ta && ha >= 0.5 * Hs)) return false;
+      if (nw < 0.3 * ww) {
+        var cx = (n.x0 + n.x1) / 2;
+        return !(cx < w.x0 + 0.12 * ww || cx > w.x1 - 0.12 * ww);
+      }
+      return ov > 0.5 * nw && ov > 0.5;
+    }
+    function clusters(strokes, k) {
+      k = k || 0;
+      var bs = strokes.map(function (st) {
+        var b = boxOf(st), x0 = Infinity, x1 = -Infinity;
+        for (var i = 0; i < st.pts.length; i++) { var x = st.pts[i][0] + k * st.pts[i][1]; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+        return { x0: x0, y0: b.y0, x1: x1, y1: b.y1, st: [st] };
+      });
+      var Hs = 1; bs.forEach(function (b) { Hs = Math.max(Hs, b.y1 - b.y0); });
+      var changed = true;
+      while (changed) {
+        changed = false;
+        for (var i = 0; i < bs.length && !changed; i++) for (var j = i + 1; j < bs.length; j++) {
+          if (!joinable(bs[i], bs[j], Hs)) continue;
+          var a = bs[i], b = bs[j];
+          a.x0 = Math.min(a.x0, b.x0); a.y0 = Math.min(a.y0, b.y0); a.x1 = Math.max(a.x1, b.x1); a.y1 = Math.max(a.y1, b.y1); a.st = a.st.concat(b.st);
+          bs.splice(j, 1); changed = true; break;
+        }
+      }
+      return bs.sort(function (p, q) { return (p.x0 + p.x1) - (q.x0 + q.x1); });
+    }
+    /* kemungkinan urutan huruf yang ditulis untuk satu rumus (dengan atau tanpa titik ribuan) */
+    function variants(baca, sama) {
+      var s = String(baca == null ? '' : baca).replace(/\s+/g, '');
+      if (!s || !/^[0-9.+\-*\/()]+$/.test(s)) return [];
+      var parts = s.match(/\d+(?:\.\d+)?|\.\d+|[-+*\/()]/g) || [], outs = [[]];
+      if (parts.join('') !== s) return [];
+      function d(c) { return { k: 'd', ch: c }; }
+      parts.forEach(function (p) {
+        var opts;
+        if (/^[\d.]/.test(p)) {
+          var sp = p.split('.'), ip = sp[0], dec = sp.length > 1 ? [{ k: 'p', ch: ',' }].concat(sp[1].split('').map(d)) : [];
+          opts = [ip.split('').map(d).concat(dec)];
+          if (ip.length > 3) {
+            var gr = [];
+            for (var i = 0; i < ip.length; i++) { if (i > 0 && (ip.length - i) % 3 === 0) gr.push({ k: 'p', ch: '.' }); gr.push(d(ip.charAt(i))); }
+            opts.push(gr.concat(dec));
+          }
+        } else opts = [[{ k: p === '-' ? '-' : 'o', ch: p }]];
+        var next = [];
+        outs.forEach(function (o) { opts.forEach(function (op) { if (next.length < 16) next.push(o.concat(op)); }); });
+        outs = next;
+      });
+      if (sama) outs = outs.map(function (o) { return o.concat([{ k: '=', ch: '=' }]); });
+      return outs;
+    }
+    /* cocokkan huruf rumus dengan kelompok coretan; batal bila jumlah atau bentuknya tidak masuk akal */
+    function align(baca, sama, strokes) {
+      var tries = [!!sama, !sama], vss = [variants(baca, tries[0]), variants(baca, tries[1])];
+      if (!vss[0].length && !vss[1].length) return null;
+      for (var q = 0; q < KS.length; q++) for (var t = 0; t < 2; t++) {
+        var cl = clusters(strokes, KS[q]), vs = vss[t];
+        for (var v = 0; v < vs.length; v++) {
+          var chars = vs[v]; if (chars.length !== cl.length) continue;
+          var dh = [], db = [];
+          chars.forEach(function (c, i) { if (c.k === 'd') { dh.push(cl[i].y1 - cl[i].y0); db.push(cl[i].y1); } });
+          if (!dh.length) continue;
+          var Hd = median(dh), base = median(db); if (Hd < 8) continue;
+          var ok = chars.every(function (c, i) {
+            var b = cl[i], w = b.x1 - b.x0, h = b.y1 - b.y0, cy = (b.y0 + b.y1) / 2;
+            if (c.k === 'd') return h >= 0.4 * Hd && h <= 1.9 * Hd && w <= 1.15 * Hd;
+            if (c.k === 'p') return h <= 0.45 * Hd && w <= 0.45 * Hd && cy > base - 0.5 * Hd;
+            if (c.k === '-') return h <= 0.35 * Hd && w >= 0.18 * Hd;
+            if (c.k === '=') return h <= 0.85 * Hd && w >= 0.18 * Hd;
+            return h <= 1.9 * Hd;
+          });
+          if (ok) return { chars: chars, cl: cl, Hd: Hd, base: base, eq: tries[t], k: KS[q] };
+        }
+      }
+      return null;
+    }
+    /* tinggi angka dan garis dasar sebuah baris, bila tidak bisa dicocokkan huruf per huruf */
+    function metrics(strokes) {
+      var cl = clusters(strokes), hm = 1;
+      cl.forEach(function (b) { hm = Math.max(hm, b.y1 - b.y0); });
+      var tall = cl.filter(function (b) { return b.y1 - b.y0 >= 0.5 * hm; });
+      return { Hd: median(tall.map(function (b) { return b.y1 - b.y0; })) || hm, base: median(tall.map(function (b) { return b.y1; })) };
+    }
+    function thin(pts, minD) {
+      if (pts.length < 3) return pts;
+      var out = [pts[0]];
+      for (var i = 1; i < pts.length - 1; i++) { var q = out[out.length - 1]; if (Math.abs(pts[i][0] - q[0]) + Math.abs(pts[i][1] - q[1]) >= minD) out.push(pts[i]); }
+      out.push(pts[pts.length - 1]);
+      return out;
+    }
+    function sample(b, Hd, base, k) {
+      var pw = 0, ox = b.x0 - (k || 0) * base;
+      var s = b.st.map(function (st) { pw = Math.max(pw, st.w || 2.6); return thin(st.pts.map(function (p) { return [r3((p[0] - ox) / Hd), r3((base - p[1]) / Hd)]; }), 0.04); });
+      var num = 0, den = 0;
+      s.forEach(function (st) { for (var i = 1; i < st.length; i++) { var dx = st[i][0] - st[i - 1][0], dy = st[i][1] - st[i - 1][1]; if (Math.abs(dy) > 1.2 * Math.abs(dx)) { num += dx * (dy > 0 ? 1 : -1); den += Math.abs(dy); } } });
+      return { s: s, w: r3((b.x1 - b.x0) / Hd), pw: r3(pw / Hd), sl: den > 0.3 ? r3(num / den) : null };
+    }
+    /* simpan contoh bentuk; coretan yang sudah pernah dipelajari tidak disimpan dua kali */
+    function learn(al) {
+      var L = load(), line = {}, gaps = [], fresh = false;
+      al.chars.forEach(function (c, i) {
+        var b = al.cl[i], key = null;
+        if (c.k === 'd') key = c.ch;
+        else if (c.k === '-' || c.k === '=') key = c.k;
+        else if (c.k === 'p') { var w = b.x1 - b.x0, h = b.y1 - b.y0; key = (h > 0.16 * al.Hd && h > 1.3 * w) ? ',' : '.'; }
+        if (i > 0 && c.k === 'd' && al.chars[i - 1].k === 'd') gaps.push((b.x0 - al.cl[i - 1].x1) / al.Hd);
+        if (!key) return;
+        var smp = sample(b, al.Hd, al.base, al.k);
+        (line[key] = line[key] || []).push(smp);
+        if (b.st.some(function (st) { return !st.lr; })) {
+          var arr = L.g[key] = L.g[key] || [];
+          arr.unshift(smp); if (arr.length > MAXS) arr.length = MAXS;
+          fresh = true;
+        }
+      });
+      al.cl.forEach(function (b) { b.st.forEach(function (st) { st.lr = true; }); });
+      if (gaps.length) { line.gap = clamp(median(gaps), 0.04, 0.35); if (fresh) L.gap = r3(L.gap * 0.6 + line.gap * 0.4); }
+      if (fresh) save();
+      return line;
+    }
+    /* bentuk bawaan (tulisan tangan umum) untuk angka yang belum pernah ditulis pengguna */
+    var DEF = {
+      '0': { w: 0.52, s: [[[0.3, 1], [0.14, 0.92], [0.03, 0.7], [0.02, 0.4], [0.08, 0.14], [0.24, 0], [0.4, 0.08], [0.5, 0.32], [0.5, 0.64], [0.42, 0.9], [0.28, 1]]] },
+      '1': { w: 0.24, s: [[[0.02, 0.7], [0.22, 1], [0.22, 0]]] },
+      '2': { w: 0.52, s: [[[0.03, 0.76], [0.1, 0.93], [0.26, 1], [0.42, 0.94], [0.48, 0.76], [0.4, 0.54], [0.02, 0], [0.52, 0]]] },
+      '3': { w: 0.5, s: [[[0.04, 0.9], [0.2, 1], [0.38, 0.96], [0.46, 0.8], [0.38, 0.6], [0.18, 0.52], [0.4, 0.44], [0.5, 0.24], [0.4, 0.05], [0.2, 0], [0.02, 0.1]]] },
+      '4': { w: 0.56, s: [[[0.36, 1], [0.02, 0.34], [0.56, 0.34]], [[0.4, 0.66], [0.4, 0]]] },
+      '5': { w: 0.52, s: [[[0.48, 1], [0.12, 1], [0.07, 0.56], [0.26, 0.63], [0.44, 0.54], [0.52, 0.32], [0.44, 0.1], [0.24, 0], [0.03, 0.1]]] },
+      '6': { w: 0.5, s: [[[0.44, 1], [0.22, 0.82], [0.07, 0.52], [0.03, 0.26], [0.12, 0.05], [0.28, 0], [0.44, 0.1], [0.49, 0.28], [0.4, 0.46], [0.22, 0.5], [0.06, 0.36]]] },
+      '7': { w: 0.52, s: [[[0.02, 1], [0.52, 1], [0.18, 0]]] },
+      '8': { w: 0.5, s: [[[0.27, 0.54], [0.1, 0.66], [0.08, 0.86], [0.27, 1], [0.45, 0.86], [0.43, 0.66], [0.27, 0.54], [0.07, 0.36], [0.03, 0.15], [0.26, 0], [0.49, 0.14], [0.47, 0.36], [0.27, 0.54]]] },
+      '9': { w: 0.5, s: [[[0.47, 0.72], [0.36, 0.54], [0.18, 0.52], [0.05, 0.68], [0.09, 0.9], [0.27, 1], [0.45, 0.9], [0.49, 0.66], [0.45, 0.3], [0.33, 0.06], [0.13, 0]]] },
+      '.': { w: 0.08, s: [[[0.03, 0.02], [0.05, 0.04], [0.035, 0.05]]] },
+      ',': { w: 0.09, s: [[[0.07, 0.05], [0.05, -0.04], [0.01, -0.12]]] },
+      '-': { w: 0.36, s: [[[0, 0.45], [0.36, 0.46]]] },
+      '=': { w: 0.4, s: [[[0, 0.57], [0.4, 0.58]], [[0, 0.34], [0.4, 0.35]]] }
+    };
+    function isSep(c) { return c === '.' || c === ','; }
+    /* lebar rata-rata angka pengguna dibanding bentuk bawaan, supaya angka bawaan tidak tampak asing */
+    function widthFactor(L) {
+      var ws = [];
+      '023456789'.split('').forEach(function (c) { (L.g[c] || []).forEach(function (s) { ws.push(s.w / DEF[c].w); }); });
+      return ws.length >= 2 ? clamp(median(ws), 0.7, 1.5) : 1;
+    }
+    /* kemiringan tulisan pengguna (dari angka yang bentuknya tidak memang miring), supaya angka bawaan ikut miring */
+    function slantOf(L, line) {
+      var a = [];
+      '0135689'.split('').forEach(function (c) { ((line && line[c]) || []).concat(L.g[c] || []).forEach(function (s) { if (typeof s.sl === 'number') a.push(s.sl); }); });
+      return a.length >= 2 ? clamp(median(a), -0.4, 0.7) : 0;
+    }
+    /* susun teks jawaban dari bentuk tulisan pengguna. Koordinat hasil relatif terhadap (kiri, garis dasar).
+       null = teks ini bukan angka biasa, jadi tidak bisa disusun. */
+    function compose(text, Ht, line) {
+      var t = String(text == null ? '' : text).replace(/\u2212/g, '-');
+      if (!t || !/^[0-9.,\-= ]+$/.test(t) || !/[0-9]/.test(t)) return null;
+      var L = load(), ops = [], x = 0, used = {}, gap = (line && line.gap) || L.gap || 0.14, lws = [], lastGap = 0, wf = widthFactor(L), sl = slantOf(L, line), own = 0, total = 0;
+      for (var i = 0; i < t.length; i++) {
+        var ch = t.charAt(i);
+        if (ch === ' ') { x += 0.3 * Ht; lastGap = 0; continue; }
+        var pool = ((line && line[ch]) || []).concat(L.g[ch] || []), smp, mine = pool.length > 0, kx = 1, ks = 0;
+        if (mine) { smp = pool[(used[ch] || 0) % pool.length]; used[ch] = (used[ch] || 0) + 1; }
+        else { smp = DEF[ch]; if (/[0-9]/.test(ch)) { kx = wf; ks = sl; } }
+        if (/[0-9]/.test(ch)) { total++; if (mine) own++; }
+        var lw = smp.pw ? clamp(smp.pw * Ht, 1.5, 4.5) : 0;
+        if (lw) lws.push(lw);
+        ops.push({ lw: lw, sep: isSep(ch), s: smp.s.map(function (st) { return st.map(function (p) { return [x + (p[0] * kx + p[1] * ks) * Ht, -p[1] * Ht]; }); }) });
+        x += smp.w * kx * Ht;
+        lastGap = ((isSep(ch) || isSep(t.charAt(i + 1))) ? gap * 0.45 : gap) * Ht;
+        x += lastGap;
+      }
+      var def = lws.length ? median(lws) : clamp(0.065 * Ht, 1.6, 4), xa = 0, xb = x - lastGap;
+      ops.forEach(function (o) { if (!o.lw) o.lw = def; if (o.sep && o.lw < 2.2) o.lw = 2.2; o.s.forEach(function (st) { st.forEach(function (p) { if (p[0] < xa) xa = p[0]; if (p[0] > xb) xb = p[0]; }); }); });
+      if (xa < 0) ops.forEach(function (o) { o.s.forEach(function (st) { st.forEach(function (p) { p[0] -= xa; }); }); });
+      return { ops: ops, w: xb - xa, own: own, total: total };
+    }
+    function known() { var L = load(); return '0123456789'.split('').filter(function (c) { return L.g[c] && L.g[c].length; }); }
+    return { align: align, learn: learn, metrics: metrics, compose: compose, known: known, reset: reset, clusters: clusters, variants: variants, DEF: DEF };
+  })();
+  /*GLYPH-END*/
 
   var CSS = [
     '#calc-sub-hitung{--kc-key:#f2f4f7;--kc-key2:#e6edfb;--kc-acc:#2563eb;--kc-ink:#0f172a;--kc-ans:#ea580c;--kc-pap:#ffffff;--kc-rule:rgba(100,116,139,.16)}',
@@ -5058,7 +5267,8 @@
     '.kpc-it.no .t{color:var(--ui-muted,#667085)}',
     '.kpc-it .w{display:block;font-size:11px;font-weight:700;color:#b45309;margin-top:2px}html.dark .kpc-it .w{color:#fbbf24}',
     'body.kpc-open #btn-mask-balance-fab{display:none!important}',
-    '.kpc-note{margin-top:10px;font-size:10.5px;line-height:1.5;color:var(--ui-muted,#667085)}'
+    '.kpc-note{margin-top:10px;font-size:10.5px;line-height:1.5;color:var(--ui-muted,#667085)}',
+    '.kpc-note button{border:0;background:none;padding:0;margin:0;color:var(--kc-acc);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}'
   ].join('');
   function addCss() { if ($('kpc-css')) return; var s = document.createElement('style'); s.id = 'kpc-css'; s.textContent = CSS; document.head.appendChild(s); }
 
@@ -5210,7 +5420,7 @@
         '</div>' +
         '<div class="kpc-cvw" id="kpc-cvw"><canvas id="kpc-cv"></canvas><div class="kpc-hint" id="kpc-hint"><div>Tulis hitungan di sini dengan jari atau pena.<br>Contoh: <b>12.500 \u00d7 3 + 4.000 =</b><br>Jawabannya muncul sendiri begitu berhenti menulis.</div></div></div>' +
         '<div class="kpc-list" id="kpc-list"></div>' +
-        '<div class="kpc-note">Satu hitungan satu baris. Tulisan dibaca oleh AI lewat server, jadi perlu internet. Angka hasilnya dihitung oleh aplikasi dari tulisan yang terbaca, jadi periksa dulu baris "Terbaca" sebelum dipakai.</div>' +
+        '<div class="kpc-note">Satu hitungan satu baris. Tulisan dibaca oleh AI lewat server, jadi perlu internet. Angka hasilnya dihitung oleh aplikasi dari tulisan yang terbaca, jadi periksa dulu baris "Terbaca" sebelum dipakai.<span id="kpc-gaya"></span></div>' +
       '</div>';
   }
 
@@ -5243,6 +5453,7 @@
       if (t.id === 'kpc-undo') { padUndo(); return; }
       if (t.id === 'kpc-wipe') { padWipe(); return; }
       if (t.id === 'kpc-retry') { padSolve(); return; }
+      if (t.id === 'kpc-lupa') { G.reset(); H.strokes.forEach(function (st) { delete st.lr; }); padGaya(); toast('Contoh tulisan dihapus. Aplikasi belajar lagi dari tulisan berikutnya.'); return; }
     });
     document.addEventListener('keydown', function (ev) {
       if (S.mode === 'tulis' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -5298,8 +5509,12 @@
     H.strokes.forEach(function (st) { g.lineWidth = st.w; strokePath(g, st); });
     if (H.cur) { g.lineWidth = H.cur.w; strokePath(g, H.cur); }
     if (H.ans.length) {
-      g.save(); g.globalAlpha = H.stale ? 0.35 : 1; g.fillStyle = cssVar('--kc-ans', '#ea580c'); g.textBaseline = 'middle';
-      H.ans.forEach(function (a) { g.font = '700 ' + a.size + 'px "Noteworthy","Bradley Hand","Segoe Print","Comic Sans MS",cursive'; g.fillText(a.text, a.x, a.y); });
+      var wj = cssVar('--kc-ans', '#ea580c');
+      g.save(); g.globalAlpha = H.stale ? 0.35 : 1; g.fillStyle = wj; g.strokeStyle = wj; g.textBaseline = 'middle';
+      H.ans.forEach(function (a) {
+        if (a.comp) { a.comp.ops.forEach(function (o) { g.lineWidth = o.lw; o.s.forEach(function (pts) { strokePath(g, { pts: pts.map(function (q) { return [a.x + q[0], a.yb + q[1]]; }) }); }); }); return; }
+        g.font = '700 ' + a.size + 'px "Noteworthy","Bradley Hand","Segoe Print","Comic Sans MS",cursive'; g.fillText(a.text, a.x, a.y);
+      });
       g.restore();
     }
     var hint = $('kpc-hint'); if (hint) hint.style.display = (H.strokes.length || H.cur) ? 'none' : '';
@@ -5318,6 +5533,12 @@
       return '<div class="kpc-it"><span class="t">' + esc(r.text) + (r.kata ? ', jawabannya ' : ' ') + '<b>' + (r.kata ? '' : '= ') + esc(r.res) + '</b>' + (r.beda ? '<small class="w">AI menjawab ' + esc(r.beda) + '. Periksa lagi tulisannya.</small>' : '') + '</span>' + (r.ai ? '<span class="ai" title="Dijawab oleh AI, bukan dihitung aplikasi">AI</span>' : '') +
         '<button type="button" class="kpc-mini" data-copy="' + esc(r.raw) + '" title="Salin hasil"><span class="material-symbols-outlined">content_copy</span></button></div>';
     }).join('');
+  }
+  function padGaya() {
+    var el = $('kpc-gaya'); if (!el) return;
+    var n = G.known().length;
+    el.innerHTML = ' Jawaban ditulis meniru bentuk angka dari tulisan Anda' + (n ? ' (sudah mengenal ' + n + ' dari 10 angka)' : '') + '. Contoh tulisannya hanya disimpan di perangkat ini.' +
+      (n ? ' <button type="button" id="kpc-lupa">Pelajari ulang dari awal</button>' : '');
   }
   function padChanged(reset) {
     H.ver++;
@@ -5348,7 +5569,7 @@
     var raw = String((it && it.baca) || '').trim(), n = M.normalize(raw);
     var j = String((it && it.jawab) == null ? '' : it.jawab).trim().replace(/\s+/g, ''), num = /^-?\d+(\.\d+)?$/.test(j);
     try {
-      var v = M.evaluate(n), out = { ok: true, text: M.pretty(n), res: M.fmt(v), raw: M.plain(v), ai: false };
+      var v = M.evaluate(n), out = { ok: true, text: M.pretty(n), res: M.fmt(v), raw: M.plain(v), ai: false, expr: n };
       if (num) { var jv = parseFloat(j), d = Math.abs(jv - v); if (d > 0.006 && d > 0.005 * Math.abs(v)) out.beda = M.fmt(jv); }
       return out;
     } catch (e) {
@@ -5370,14 +5591,29 @@
     var g = H.g;
     H.rows.forEach(function (r, i) {
       var s = segs[map[i]]; if (!r.ok || !s) return;
-      var size = Math.max(18, Math.min(44, (s.y1 - s.y0) * 0.8)), text = (items[i].samaDengan || r.kata ? '' : '= ') + r.res;
+      var ss = strokesOf(s, strokes), al = null, line = null, m = null;
+      try {
+        if (ss.length) { al = r.expr ? G.align(r.expr, !!items[i].samaDengan, ss) : null; if (al) line = G.learn(al); m = al || G.metrics(ss); }
+      } catch (e) { al = null; line = null; m = null; }
+      var adaSama = al ? al.eq : !!items[i].samaDengan;
+      if (m && m.Hd > 0 && !r.kata) {
+        var h0 = Math.max(16, Math.min(56, m.Hd)), ht = h0, teks = (adaSama ? '' : '= ') + r.res, c = G.compose(teks, ht, line);
+        if (c) {
+          var kiri = function () { return s.x1 + Math.max(8, ht * 0.45); }, cx = kiri(), yb = m.base;
+          while (cx + c.w > H.w - 6 && ht - 2 >= Math.max(16, h0 * 0.7)) { ht -= 2; c = G.compose(teks, ht, line); cx = kiri(); }
+          if (cx + c.w > H.w - 6) { ht = h0; c = G.compose(teks, ht, line); cx = Math.max(6, H.w - c.w - 8); yb = s.y1 + ht * 1.3; }
+          H.ans.push({ comp: c, x: cx, yb: Math.min(H.h - 6, yb), teks: teks });
+          return;
+        }
+      }
+      var size = Math.max(18, Math.min(44, (s.y1 - s.y0) * 0.8)), text = (adaSama || r.kata ? '' : '= ') + r.res;
       var lebar = function (z) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.font = '700 ' + z + 'px "Noteworthy","Bradley Hand","Segoe Print","Comic Sans MS",cursive'; var w = g.measureText(text).width; g.restore(); return w; };
       var tw = lebar(size), x = s.x1 + Math.max(10, size * 0.4), y = (s.y0 + s.y1) / 2;
       while (x + tw > H.w - 6 && size > 20) { size -= 2; tw = lebar(size); x = s.x1 + Math.max(10, size * 0.4); }
       if (x + tw > H.w - 6) { size = Math.max(18, Math.min(44, (s.y1 - s.y0) * 0.8)); tw = lebar(size); x = Math.max(6, H.w - tw - 8); y = s.y1 + size * 0.75; }
       H.ans.push({ text: text, x: x, y: Math.min(H.h - size / 2, y), size: size });
     });
-    padList();
+    padList(); padGaya();
   }
   function padSolve() {
     clearTimeout(H.timer);
@@ -5461,7 +5697,7 @@
     else window.addEventListener('resize', function () { if (S.mode === 'tulis') padFit(); });
     try { new MutationObserver(function () { if (S.mode === 'tulis') padDraw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
   }
-  function padOpen() { padInit(); padFit(); padDraw(); padList(); }
+  function padOpen() { padInit(); padFit(); padDraw(); padList(); padGaya(); }
 
   /* ================= pasang ke menu Kalkulator ================= */
   function build() {
