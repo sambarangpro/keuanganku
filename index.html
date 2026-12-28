@@ -4737,6 +4737,783 @@
 })();
 </script>
   <script>
+/* Kalkulator biasa + ilmiah + tulis tangan (tulisan dibaca AI lewat server). Khusus akun pemilik. */
+(function () {
+  'use strict';
+  if (window.__kpcalc) return;
+  window.__kpcalc = true;
+  function $(id) { return document.getElementById(id); }
+  function lic() { try { return typeof getSavedLicense === 'function' ? getSavedLicense() : null; } catch (e) { return null; } }
+  function isOwner() { var l = lic(); return !!(l && l.isOwner === true); }
+  function apiUrl() { try { if (typeof DEFAULT_MASTER_LICENSE_URL !== 'undefined' && DEFAULT_MASTER_LICENSE_URL) return DEFAULT_MASTER_LICENSE_URL; } catch (e) {} try { return getMasterLicenseServerUrl(); } catch (e) { return ''; } }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function toast(t) { try { showSyncToast(t); } catch (e) {} }
+
+  /*MATH-START*/
+  var M = (function () {
+    var deg = true, ans = 0;
+    function Err(m) { this.message = m; }
+    var NAMES = ['asin', 'acos', 'atan', 'sqrt', 'cbrt', 'sin', 'cos', 'tan', 'abs', 'log', 'ans', 'ln', 'pi', 'e'];
+    function snap(v) { return Math.abs(v) < 1e-13 ? 0 : v; }
+    function toRad(x) { return deg ? x * Math.PI / 180 : x; }
+    function fromRad(x) { return deg ? x * 180 / Math.PI : x; }
+    function fact(n) {
+      if (n < 0 || Math.floor(n) !== n) throw new Err('Faktorial hanya untuk bilangan bulat');
+      if (n > 170) throw new Err('Hasil terlalu besar');
+      var r = 1; for (var k = 2; k <= n; k++) r *= k; return r;
+    }
+    var FN = {
+      sin: function (x) { return snap(Math.sin(toRad(x))); },
+      cos: function (x) { return snap(Math.cos(toRad(x))); },
+      tan: function (x) { var c = snap(Math.cos(toRad(x))); if (c === 0) throw new Err('Tidak terdefinisi'); return snap(Math.sin(toRad(x))) / c; },
+      asin: function (x) { if (x < -1 || x > 1) throw new Err('Di luar jangkauan'); return fromRad(Math.asin(x)); },
+      acos: function (x) { if (x < -1 || x > 1) throw new Err('Di luar jangkauan'); return fromRad(Math.acos(x)); },
+      atan: function (x) { return fromRad(Math.atan(x)); },
+      ln: function (x) { if (x <= 0) throw new Err('Harus lebih dari nol'); return Math.log(x); },
+      log: function (x) { if (x <= 0) throw new Err('Harus lebih dari nol'); return Math.log(x) / Math.LN10; },
+      sqrt: function (x) { if (x < 0) throw new Err('Akar bilangan negatif'); return Math.sqrt(x); },
+      cbrt: function (x) { return x < 0 ? -Math.pow(-x, 1 / 3) : Math.pow(x, 1 / 3); },
+      abs: function (x) { return Math.abs(x); }
+    };
+    function clean(v) { var r = Number(v.toPrecision(15)); return r === 0 ? 0 : r; }
+
+    function evaluate(src) {
+      var s = String(src == null ? '' : src).replace(/\s+/g, ''), i = 0;
+      if (!s) throw new Err('Kosong');
+      function peek() { return s.charAt(i); }
+      function expr() {
+        var l = term();
+        for (;;) {
+          var c = peek();
+          if (c === '+' || c === '-') {
+            i++;
+            var r = term(), rv = r.p ? l.v * r.v : r.v;
+            l = { v: c === '+' ? l.v + rv : l.v - rv, p: false };
+          } else return l;
+        }
+      }
+      function term() {
+        var l = unary();
+        for (;;) {
+          var c = peek(), r;
+          if (c === '*') { i++; r = unary(); l = { v: l.v * r.v, p: false }; }
+          else if (c === '/') { i++; r = unary(); if (r.v === 0) throw new Err('Tidak bisa dibagi nol'); l = { v: l.v / r.v, p: false }; }
+          else if (c && (c === '(' || /[a-z]/.test(c))) { r = power(); l = { v: l.v * r.v, p: false }; }
+          else return l;
+        }
+      }
+      function unary() {
+        var c = peek();
+        if (c === '-') { i++; var u = unary(); return { v: -u.v, p: u.p }; }
+        if (c === '+') { i++; return unary(); }
+        return power();
+      }
+      function power() {
+        var b = postfix();
+        if (peek() === '^') {
+          i++;
+          var e = unary(), v = Math.pow(b.v, e.v);
+          if (isNaN(v)) throw new Err('Tidak terdefinisi');
+          return { v: v, p: false };
+        }
+        return b;
+      }
+      function postfix() {
+        var a = primary(), p = false;
+        for (;;) {
+          var c = peek();
+          if (c === '!') { i++; a = fact(a); p = false; }
+          else if (c === '%') { i++; a = a / 100; p = true; }
+          else return { v: a, p: p };
+        }
+      }
+      function closeParen() { if (peek() === ')') i++; else if (i < s.length) throw new Err('Salah tulis'); }
+      function primary() {
+        var c = peek();
+        if (c === '(') { i++; var v = expr().v; closeParen(); return v; }
+        if (/[0-9.]/.test(c)) {
+          var m = /^(\d+\.?\d*|\.\d+)(E[+-]?\d+)?/.exec(s.slice(i));
+          if (!m) throw new Err('Salah tulis');
+          i += m[0].length; return parseFloat(m[0]);
+        }
+        for (var k = 0; k < NAMES.length; k++) {
+          var n = NAMES[k];
+          if (s.substr(i, n.length) !== n) continue;
+          if (FN[n]) {
+            if (s.charAt(i + n.length) !== '(') continue;
+            i += n.length + 1;
+            var a = expr().v; closeParen();
+            return FN[n](a);
+          }
+          i += n.length;
+          return n === 'pi' ? Math.PI : n === 'e' ? Math.E : ans;
+        }
+        throw new Err(i >= s.length ? 'Belum lengkap' : 'Salah tulis');
+      }
+      var out = expr().v;
+      if (i < s.length) throw new Err('Salah tulis');
+      if (isNaN(out)) throw new Err('Tidak terdefinisi');
+      if (!isFinite(out)) throw new Err('Hasil terlalu besar');
+      return clean(out);
+    }
+
+    function group(int) { return int.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
+    /* angka -> tampilan Indonesia: 1.234.567,89 */
+    function fmt(v) {
+      if (typeof v !== 'number' || isNaN(v)) return 'Tidak terdefinisi';
+      if (!isFinite(v)) return 'Terlalu besar';
+      var a = Math.abs(v);
+      if (a !== 0 && (a >= 1e15 || a < 1e-9)) {
+        var ex = v.toExponential(9).split('e');
+        return String(parseFloat(ex[0])).replace('-', '\u2212').replace('.', ',') + ' \u00d7 10^' + parseInt(ex[1], 10);
+      }
+      var s = String(clean(v));
+      if (/e/.test(s) || (s.split('.')[1] || '').length > 10) s = String(Number(v.toFixed(10)));
+      var neg = s.charAt(0) === '-'; if (neg) s = s.slice(1);
+      var p = s.split('.');
+      return (neg ? '\u2212' : '') + group(p[0]) + (p[1] ? ',' + p[1] : '');
+    }
+    /* angka -> teks polos untuk disalin: 41500 atau 12,5 */
+    function plain(v) {
+      var s = String(clean(v));
+      if (/e/.test(s)) return s.replace('.', ',');
+      return s.replace('.', ',');
+    }
+    /* angka -> potongan rumus (dipakai lagi sebagai awal hitungan berikutnya) */
+    function toTokens(v) {
+      var s = String(clean(v)).replace('e+', 'E').replace('e', 'E');
+      return s.charAt(0) === '-' ? ['(', '-', s.slice(1), ')'] : [s];
+    }
+    var LABEL = { asin: 'sin\u207b\u00b9', acos: 'cos\u207b\u00b9', atan: 'tan\u207b\u00b9', sqrt: '\u221a', cbrt: '\u221b', pi: '\u03c0', ans: 'Ans' };
+    /* rumus mesin -> tampilan: 12500*3+4000 -> 12.500 × 3 + 4.000 */
+    function pretty(src) {
+      var re = /(\d+\.?\d*|\.\d+)(?:E([+-]?\d+))?|[a-z]+|[-+*\/^()%!]/g, s = String(src == null ? '' : src).replace(/\s+/g, ''), m, out = '', prev = '';
+      while ((m = re.exec(s))) {
+        var t = m[0];
+        if (m[1] != null) {
+          var p = m[1].split('.');
+          out += group(p[0]) + (m[1].indexOf('.') >= 0 ? ',' + (p[1] || '') : '') + (m[2] != null ? '\u00d710^' + m[2].replace('+', '') : '');
+          prev = 'v';
+        } else if (/^[a-z]+$/.test(t)) {
+          var w = t;
+          while (w) {
+            var hit = '';
+            for (var q = 0; q < NAMES.length; q++) if (w.indexOf(NAMES[q]) === 0) { hit = NAMES[q]; break; }
+            if (!hit) { out += w; prev = 'v'; break; }
+            out += LABEL[hit] || hit; prev = (hit === 'pi' || hit === 'e' || hit === 'ans') ? 'v' : 'f';
+            w = w.slice(hit.length);
+          }
+        }
+        else if (t === '(') { out += '('; prev = '('; }
+        else if (t === ')' || t === '%' || t === '!') { out += t; prev = 'v'; }
+        else if (t === '^') { out += '^'; prev = 'o'; }
+        else {
+          var sym = t === '*' ? '\u00d7' : t === '/' ? '\u00f7' : t === '-' ? '\u2212' : '+';
+          out += prev === 'v' ? ' ' + sym + ' ' : sym;
+          prev = 'o';
+        }
+      }
+      return out;
+    }
+    /* rapikan rumus yang dibaca AI agar bisa dihitung di sini */
+    function normalize(raw) {
+      var s = String(raw == null ? '' : raw).toLowerCase();
+      var eq = s.indexOf('='); if (eq > 0) s = s.slice(0, eq);
+      s = s.replace(/rp\.?/g, '').replace(/\s+/g, '')
+        .replace(/[\u00d7\u00b7\u2219\u22c5\u2715\u2716]/g, '*').replace(/[\u00f7:]/g, '/').replace(/[\u2212\u2013\u2014]/g, '-')
+        .replace(/\u00b2/g, '^2').replace(/\u00b3/g, '^3').replace(/\u221a/g, 'sqrt').replace(/\u03c0/g, 'pi')
+        .replace(/\d{1,3}(?:\.\d{3}){2,}(?!\d)/g, function (x) { return x.replace(/\./g, ''); })
+        .replace(/\d{1,3}(?:,\d{3}){2,}(?!\d)/g, function (x) { return x.replace(/,/g, ''); })
+        .replace(/,/g, '.')
+        .replace(/([\d)])x(?=[\d(])/g, '$1*')
+        .replace(/(\d)e([+-]?\d)/g, '$1E$2');
+      return s;
+    }
+    return {
+      evaluate: evaluate, fmt: fmt, plain: plain, pretty: pretty, toTokens: toTokens, normalize: normalize,
+      setDeg: function (d) { deg = !!d; }, isDeg: function () { return deg; },
+      setAns: function (v) { ans = v; }
+    };
+  })();
+  /*MATH-END*/
+
+  /*GEOM-START*/
+  /* Kelompokkan coretan menjadi baris hitungan (dipakai untuk menaruh jawaban di samping tulisan) */
+  function boxOf(st) {
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (var i = 0; i < st.pts.length; i++) { var p = st.pts[i]; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    return { x0: x0, y0: y0, x1: x1, y1: y1 };
+  }
+  function segments(strokes) {
+    var bs = strokes.map(boxOf).sort(function (a, b) { return (b.y1 - b.y0) - (a.y1 - a.y0); });
+    var rows = [];
+    bs.forEach(function (b) {
+      var cy = (b.y0 + b.y1) / 2, best = null, bd = Infinity;
+      rows.forEach(function (r) {
+        var h = Math.max(22, r.y1 - r.y0), pad = h * 0.3;
+        if (cy >= r.y0 - pad && cy <= r.y1 + pad) { var d = Math.abs(cy - (r.y0 + r.y1) / 2); if (d < bd) { bd = d; best = r; } }
+      });
+      if (best) { best.items.push(b); best.y0 = Math.min(best.y0, b.y0); best.y1 = Math.max(best.y1, b.y1); }
+      else rows.push({ y0: b.y0, y1: b.y1, items: [b] });
+    });
+    rows.sort(function (a, b) { return a.y0 - b.y0; });
+    var out = [];
+    rows.forEach(function (r) {
+      var h = Math.max(22, r.y1 - r.y0), gap = Math.max(h * 2.4, 96), cur = null;
+      r.items.sort(function (a, b) { return a.x0 - b.x0; }).forEach(function (b) {
+        if (cur && b.x0 - cur.x1 <= gap) { cur.x1 = Math.max(cur.x1, b.x1); cur.y0 = Math.min(cur.y0, b.y0); cur.y1 = Math.max(cur.y1, b.y1); }
+        else { cur = { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 }; out.push(cur); }
+      });
+    });
+    return out;
+  }
+  /* Pasangkan hasil bacaan AI dengan baris tulisan: pakai kotak dari AI bila cocok, kalau tidak pakai urutan */
+  function matchItems(items, segs) {
+    if (items.length === segs.length) return items.map(function (_, i) { return i; });
+    var used = {};
+    return items.map(function (it) {
+      var r = it.rect, best = -1, bq = 0;
+      if (r) segs.forEach(function (s, j) {
+        if (used[j]) return;
+        var w = Math.min(r.x1, s.x1 + 6) - Math.max(r.x0, s.x0 - 6), h = Math.min(r.y1, s.y1 + 6) - Math.max(r.y0, s.y0 - 6);
+        if (w <= 0 || h <= 0) return;
+        var inter = w * h, sa = (s.x1 - s.x0 + 12) * (s.y1 - s.y0 + 12), ra = Math.max(1, (r.x1 - r.x0) * (r.y1 - r.y0));
+        if (inter / sa >= 0.5 && inter / ra >= 0.25 && inter / sa > bq) { bq = inter / sa; best = j; }
+      });
+      if (best >= 0) used[best] = true;
+      return best;
+    });
+  }
+  /*GEOM-END*/
+
+  var CSS = [
+    '#calc-sub-hitung{--kc-key:#f2f4f7;--kc-key2:#e6edfb;--kc-acc:#2563eb;--kc-ink:#0f172a;--kc-ans:#ea580c;--kc-pap:#ffffff;--kc-rule:rgba(100,116,139,.16)}',
+    'html.dark #calc-sub-hitung{--kc-key:#1e293b;--kc-key2:#1e3355;--kc-acc:#3b82f6;--kc-ink:#f1f5f9;--kc-ans:#fb923c;--kc-pap:#0b1220;--kc-rule:rgba(148,163,184,.14)}',
+    '.kpc-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}',
+    '.kpc-head .ic{width:42px;height:42px;border-radius:12px;background:rgba(37,99,235,.12);color:var(--kc-acc);display:grid;place-items:center;flex:none}',
+    '.kpc-head h3{font-size:15px;font-weight:800;color:var(--ui-text,#101828);margin:0}',
+    '.kpc-head p{font-size:11px;color:var(--ui-muted,#667085);margin:2px 0 0}',
+    '.kpc-seg{display:flex;padding:3px;border-radius:12px;background:var(--kc-key);gap:2px;margin-left:auto}',
+    '.kpc-seg button{border:0;background:transparent;padding:8px 12px;border-radius:9px;font-size:12px;font-weight:700;color:var(--ui-muted,#667085);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}',
+    '.kpc-seg button .material-symbols-outlined{font-size:16px}',
+    '.kpc-seg button.on{background:var(--ui-card,#fff);color:var(--kc-acc);box-shadow:0 1px 2px rgba(16,24,40,.14)}',
+    'html.dark .kpc-seg button.on{background:#0f172a}',
+    '@media(max-width:520px){.kpc-seg{margin-left:0;width:100%}.kpc-seg button{flex:1;justify-content:center;padding:8px 6px}}',
+    '.kpc-wrap{max-width:420px;margin:0 auto}',
+    '.kpc-disp{border:1px solid var(--ui-border,#e4e7ec);border-radius:16px;padding:10px 14px 8px;background:var(--ui-card-2,#f8fafc);text-align:right;margin-bottom:10px}',
+    'html.dark .kpc-disp{background:#0f172a;border-color:#1f2937}',
+    '.kpc-top{min-height:17px;font-size:12px;color:var(--ui-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.kpc-main{font-size:34px;line-height:1.25;font-weight:700;color:var(--ui-text,#101828);white-space:nowrap;overflow-x:auto;overflow-y:hidden;font-variant-numeric:tabular-nums;scrollbar-width:none;min-height:43px}',
+    '.kpc-main::-webkit-scrollbar{display:none}.kpc-main.m{font-size:26px;padding-top:5px}.kpc-main.s{font-size:20px;padding-top:9px}',
+    '.kpc-low{display:flex;align-items:center;gap:8px;min-height:26px}',
+    '.kpc-prev{margin-left:auto;font-size:15px;font-weight:700;color:var(--kc-acc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.kpc-prev.err{color:#e11d48;font-size:12px}',
+    '.kpc-mini{border:0;background:transparent;color:var(--ui-muted,#667085);display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:4px 6px;border-radius:8px;cursor:pointer}',
+    '.kpc-mini .material-symbols-outlined{font-size:16px}.kpc-mini:hover{background:rgba(100,116,139,.12)}',
+    '.kpc-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}',
+    '.kpc-k{height:56px;border:0;border-radius:14px;background:var(--kc-key);color:var(--ui-text,#101828);font-size:21px;font-weight:600;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;display:grid;place-items:center;font-family:inherit;padding:0}',
+    '.kpc-k:active{transform:scale(.95);filter:brightness(.94)}',
+    '.kpc-k.op{background:var(--kc-key2);color:var(--kc-acc);font-size:25px}',
+    '.kpc-k.eq{background:var(--kc-acc);color:#fff;font-size:26px}',
+    '.kpc-k.cl{color:#e11d48;font-weight:800}',
+    '.kpc-k .material-symbols-outlined{font-size:24px;display:block}',
+    '.kpc-k>span{pointer-events:none}',
+    '.kpc-sci{display:none;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:8px}',
+    '.kpc-wrap.sci .kpc-sci{display:grid}',
+    '.kpc-sci .kpc-k{height:42px;font-size:14px;border-radius:11px;font-weight:700}',
+    '.kpc-sci .kpc-k.on{background:var(--kc-acc);color:#fff}',
+    '.kpc-sci .kpc-k sup{font-size:.7em;line-height:0}',
+    '@media(max-width:767px){.kpc-wrap.sci .kpc-keys .kpc-k{height:48px}.kpc-wrap.sci .kpc-sci .kpc-k{height:38px}}',
+    '@media(min-width:768px){.kpc-wrap.sci{max-width:780px}.kpc-wrap.sci .kpc-pads{display:grid;grid-template-columns:1fr 1.1fr;gap:14px;align-items:end}.kpc-wrap.sci .kpc-sci{margin-bottom:0;gap:8px}.kpc-wrap.sci .kpc-sci .kpc-k{height:56px;font-size:16px;border-radius:14px}}',
+    '.kpc-hist{margin-top:14px;border-top:1px solid var(--ui-border,#e4e7ec);padding-top:10px}',
+    'html.dark .kpc-hist{border-color:#1f2937}',
+    '.kpc-hist-h{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:800;color:var(--ui-text,#101828)}',
+    '.kpc-hist-l{margin-top:6px;max-height:200px;overflow-y:auto}',
+    '.kpc-hist-l button{display:block;width:100%;text-align:right;border:0;background:transparent;padding:7px 8px;border-radius:10px;cursor:pointer;font-family:inherit}',
+    '.kpc-hist-l button:hover{background:rgba(100,116,139,.1)}',
+    '.kpc-hist-l small{display:block;font-size:11px;color:var(--ui-muted,#667085);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.kpc-hist-l b{display:block;font-size:15px;color:var(--ui-text,#101828);font-variant-numeric:tabular-nums}',
+    '.kpc-empty{font-size:11px;color:var(--ui-muted,#667085);padding:8px 0;text-align:center}',
+    '.kpc-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}',
+    '.kpc-tb{border:1px solid var(--ui-border-strong,#d0d5dd);background:transparent;color:var(--ui-text,#101828);display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:7px 11px;border-radius:10px;cursor:pointer;font-family:inherit}',
+    'html.dark .kpc-tb{border-color:#334155}',
+    '.kpc-tb .material-symbols-outlined{font-size:17px}.kpc-tb:disabled{opacity:.4;cursor:default}',
+    '.kpc-st{margin-left:auto;font-size:11.5px;font-weight:700;color:var(--ui-muted,#667085);display:inline-flex;align-items:center;gap:6px;min-height:30px;text-align:right}',
+    '.kpc-st.busy:before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--kc-acc);border-right-color:transparent;animation:kpc-sp .7s linear infinite;flex:none}',
+    '@keyframes kpc-sp{to{transform:rotate(360deg)}}',
+    '.kpc-st.ok{color:#059669}.kpc-st.err{color:#e11d48}',
+    '.kpc-st button{border:0;background:rgba(225,29,72,.1);color:#e11d48;font-size:11px;font-weight:800;padding:5px 9px;border-radius:8px;cursor:pointer;font-family:inherit;white-space:nowrap}',
+    '.kpc-cvw{position:relative;border:1.5px solid var(--ui-border-strong,#d0d5dd);border-radius:16px;overflow:hidden;background:var(--kc-pap);height:clamp(300px,56vh,560px)}',
+    'html.dark .kpc-cvw{border-color:#334155}',
+    '.kpc-cvw canvas{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none;cursor:crosshair;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}',
+    '.kpc-hint{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--ui-muted,#667085);font-size:13px;line-height:1.6;pointer-events:none}',
+    '.kpc-hint b{color:var(--ui-text,#101828)}',
+    '.kpc-list{margin-top:10px}',
+    '.kpc-list-h{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ui-muted,#667085);margin-bottom:4px}',
+    '.kpc-it{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--ui-border,#e4e7ec);border-radius:12px;margin-top:6px;font-size:14px;color:var(--ui-text,#101828)}',
+    'html.dark .kpc-it{border-color:#1f2937}',
+    '.kpc-it .t{flex:1;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}',
+    '.kpc-it .t b{color:var(--kc-ans);white-space:nowrap}',
+    '.kpc-it .ai{font-size:9px;font-weight:800;letter-spacing:.04em;color:var(--kc-acc);background:rgba(37,99,235,.12);padding:2px 6px;border-radius:999px;flex:none}',
+    '.kpc-it.no .t{color:var(--ui-muted,#667085)}',
+    '.kpc-it .w{display:block;font-size:11px;font-weight:700;color:#b45309;margin-top:2px}html.dark .kpc-it .w{color:#fbbf24}',
+    'body.kpc-open #btn-mask-balance-fab{display:none!important}',
+    '.kpc-note{margin-top:10px;font-size:10.5px;line-height:1.5;color:var(--ui-muted,#667085)}'
+  ].join('');
+  function addCss() { if ($('kpc-css')) return; var s = document.createElement('style'); s.id = 'kpc-css'; s.textContent = CSS; document.head.appendChild(s); }
+
+  /* ================= kalkulator biasa & ilmiah ================= */
+  var LS_HIST = 'KEUANGANKU_CALC_HISTORY', LS_MODE = 'KEUANGANKU_CALC_MODE';
+  var S = { tok: [], just: false, top: '', mode: 'biasa', second: false, hist: [] };
+  function isNum(t) { return /^[0-9.]+(E[+-]?\d+)?$/.test(t || ''); }
+  function isOp(t) { return t === '+' || t === '-' || t === '*' || t === '/' || t === '^'; }
+  function isVal(t) { return isNum(t) || t === ')' || t === '%' || t === '!' || t === 'pi' || t === 'e' || t === 'ans'; }
+  function isOpen(t) { return /\($/.test(t || ''); }
+  function last() { return S.tok[S.tok.length - 1]; }
+  function src() { return S.tok.join(''); }
+  function trimmed() { var t = S.tok.slice(); while (t.length && (isOp(t[t.length - 1]) || isOpen(t[t.length - 1]))) t.pop(); return t.join(''); }
+  function loadHist() { try { var h = JSON.parse(localStorage.getItem(LS_HIST) || '[]'); S.hist = Array.isArray(h) ? h.filter(function (x) { return x && typeof x.e === 'string' && typeof x.r === 'number'; }).slice(0, 30) : []; } catch (e) { S.hist = []; } }
+  function saveHist() { try { localStorage.setItem(LS_HIST, JSON.stringify(S.hist.slice(0, 30))); } catch (e) {} }
+  function fresh() { if (S.just) { S.tok = []; S.just = false; S.top = ''; } }
+
+  function press(k) {
+    var l = last();
+    if (/^[0-9]$/.test(k)) {
+      fresh(); l = last();
+      if (isNum(l) && !/E/.test(l)) { if (l.replace('.', '').length < 15) S.tok[S.tok.length - 1] = (l === '0' ? '' : l) + k; }
+      else S.tok.push(k);
+    } else if (k === '000') {
+      if (!S.just && isNum(l) && !/E/.test(l) && l !== '0' && l.indexOf('.') < 0 && l.length <= 12) S.tok[S.tok.length - 1] = l + '000';
+    } else if (k === '.') {
+      fresh(); l = last();
+      if (isNum(l) && !/E/.test(l)) { if (l.indexOf('.') < 0) S.tok[S.tok.length - 1] = l + '.'; }
+      else S.tok.push('0.');
+    } else if (isOp(k)) {
+      S.just = false; S.top = '';
+      if (!S.tok.length || isOpen(l)) { if (k === '-') S.tok.push('-'); }
+      else if (isOp(l)) {
+        var before = S.tok[S.tok.length - 2];
+        if (k === '-' && (l === '*' || l === '/' || l === '^')) S.tok.push('-');
+        else if (before === undefined || isOpen(before)) { if (k !== '-') S.tok.pop(); }
+        else if (isOp(before)) { S.tok.pop(); S.tok[S.tok.length - 1] = k; }
+        else S.tok[S.tok.length - 1] = k;
+      } else S.tok.push(k);
+    } else if (k === '%' || k === '!') {
+      S.just = false; S.top = '';
+      if (isVal(l)) S.tok.push(k);
+    } else if (k === '(') { fresh(); S.tok.push('('); }
+    else if (k === ')') {
+      var open = 0; S.tok.forEach(function (t) { if (isOpen(t)) open++; else if (t === ')') open--; });
+      if (open > 0 && isVal(l)) { S.just = false; S.top = ''; S.tok.push(')'); }
+    } else if (k === 'pi' || k === 'e' || k === 'ans') { fresh(); S.tok.push(k); }
+    else if (k === 'sq') { if (isVal(l)) { S.just = false; S.top = ''; S.tok.push('^', '2'); } }
+    else if (k === 'cube') { if (isVal(l)) { S.just = false; S.top = ''; S.tok.push('^', '3'); } }
+    else if (k === 'inv') { if (S.tok.length) { S.just = false; S.top = ''; S.tok = ['1', '/', '('].concat(S.tok, [')']); } }
+    else if (k === 'exp') { fresh(); S.tok.push('e', '^', '('); }
+    else if (k === 'ten') { fresh(); S.tok.push('10', '^', '('); }
+    else if (/^[a-z]+\($/.test(k)) { fresh(); S.tok.push(k); }
+    else if (k === 'back') {
+      S.just = false; S.top = '';
+      if (isNum(l) && l.length > 1 && !/E/.test(l)) S.tok[S.tok.length - 1] = l.slice(0, -1);
+      else S.tok.pop();
+    } else if (k === 'clear') { S.tok = []; S.just = false; S.top = ''; }
+    else if (k === 'eq') { equals(); return; }
+    paint();
+  }
+  function equals() {
+    if (!S.tok.length) return;
+    var e = trimmed(), buka = (e.match(/\(/g) || []).length - (e.match(/\)/g) || []).length;
+    while (buka-- > 0) e += ')';
+    try {
+      var v = M.evaluate(e);
+      M.setAns(v);
+      if (!S.just && S.tok.length > 1) { S.hist.unshift({ e: e, r: v }); S.hist = S.hist.slice(0, 30); saveHist(); }
+      S.top = M.pretty(e) + ' ='; S.tok = M.toTokens(v); S.just = true;
+      paint();
+    } catch (x) { paint(x.message === 'Kosong' ? 'Belum lengkap' : (x.message || 'Salah tulis')); }
+  }
+  function paint(errMsg) {
+    var main = $('kpc-main'); if (!main) return;
+    var s = src(), txt = S.tok.length ? (S.just ? M.fmt(M.evaluate(s)) : M.pretty(s)) : '0';
+    main.textContent = txt;
+    main.className = 'kpc-main' + (txt.length > 22 ? ' s' : txt.length > 13 ? ' m' : '');
+    main.scrollLeft = main.scrollWidth;
+    $('kpc-top').textContent = S.top;
+    var prev = $('kpc-prev'), p = '';
+    prev.className = 'kpc-prev';
+    if (errMsg) { p = errMsg; prev.className = 'kpc-prev err'; }
+    else if (!S.just && S.tok.length > 1) {
+      try { var t = trimmed(); if (t && !isNum(t)) p = '= ' + M.fmt(M.evaluate(t)); } catch (x) { p = ''; }
+    }
+    prev.textContent = p;
+    var hl = $('kpc-hist-l');
+    if (hl) hl.innerHTML = S.hist.length ? S.hist.map(function (h, i) { return '<button type="button" data-h="' + i + '" title="Pakai hasil ini"><small>' + esc(M.pretty(h.e)) + ' =</small><b>' + esc(M.fmt(h.r)) + '</b></button>'; }).join('') : '<div class="kpc-empty">Belum ada hitungan.</div>';
+    var hc = $('kpc-hist-c'); if (hc) hc.style.display = S.hist.length ? '' : 'none';
+  }
+  function current() { try { return S.tok.length ? M.evaluate(trimmed()) : 0; } catch (e) { return null; } }
+  function copyText(t) {
+    function ok() { toast('\u2713 Disalin: ' + t); }
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(ok, fb); return; } } catch (e) {}
+    fb();
+    function fb() { try { var a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;opacity:0;left:-99px'; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); ok(); } catch (e) { toast('Tidak bisa menyalin'); } }
+  }
+
+  var SCI = [
+    [['2nd', '2nd', 'Fungsi kedua'], ['deg', 'DEG', 'Satuan sudut: derajat atau radian'], ['(', '('], [')', ')'], ['^', 'x<sup>y</sup>', 'Pangkat']],
+    [['sin(', 'sin'], ['cos(', 'cos'], ['tan(', 'tan'], ['sqrt(', '\u221a', 'Akar kuadrat'], ['sq', 'x<sup>2</sup>', 'Kuadrat']],
+    [['ln(', 'ln'], ['log(', 'log'], ['pi', '\u03c0'], ['e', 'e'], ['!', 'n!', 'Faktorial']]
+  ];
+  var SCI2 = { 'sin(': ['asin(', 'sin<sup>\u22121</sup>'], 'cos(': ['acos(', 'cos<sup>\u22121</sup>'], 'tan(': ['atan(', 'tan<sup>\u22121</sup>'], 'sqrt(': ['cbrt(', '\u221b', 'Akar pangkat tiga'], 'sq': ['cube', 'x<sup>3</sup>', 'Pangkat tiga'],
+    'ln(': ['exp', 'e<sup>x</sup>'], 'log(': ['ten', '10<sup>x</sup>'], 'pi': ['ans', 'Ans', 'Hasil terakhir'], 'e': ['abs(', '|x|', 'Nilai mutlak'], '!': ['inv', '1/x', 'Satu dibagi nilai'] };
+  function sciHtml() {
+    return SCI.map(function (row) {
+      return row.map(function (k) {
+        var d = S.second && SCI2[k[0]] ? SCI2[k[0]] : k, cls = 'kpc-k' + (k[0] === '2nd' && S.second ? ' on' : '');
+        var label = k[0] === 'deg' ? (M.isDeg() ? 'DEG' : 'RAD') : d[1];
+        return '<button type="button" class="' + cls + '" data-k="' + d[0] + '"' + (d[2] ? ' title="' + d[2] + '"' : '') + '><span>' + label + '</span></button>';
+      }).join('');
+    }).join('');
+  }
+  var KEYS = [['clear', 'C', 'cl', 'Hapus semua'], ['back', '<span class="material-symbols-outlined">backspace</span>', '', 'Hapus satu angka'], ['%', '%', 'op'], ['/', '\u00f7', 'op'],
+    ['7', '7'], ['8', '8'], ['9', '9'], ['*', '\u00d7', 'op'],
+    ['4', '4'], ['5', '5'], ['6', '6'], ['-', '\u2212', 'op'],
+    ['1', '1'], ['2', '2'], ['3', '3'], ['+', '+', 'op'],
+    ['000', '000'], ['0', '0'], ['.', ','], ['eq', '=', 'eq']];
+
+  function panelHtml() {
+    return '<div class="kpc-head">' +
+        '<div class="ic"><span class="material-symbols-outlined">calculate</span></div>' +
+        '<div><h3>Kalkulator</h3><p id="kpc-sub">Hitung cepat sehari-hari.</p></div>' +
+        '<div class="kpc-seg" role="tablist">' +
+          '<button type="button" data-mode="biasa">Biasa</button>' +
+          '<button type="button" data-mode="ilmiah">Ilmiah</button>' +
+          '<button type="button" data-mode="tulis"><span class="material-symbols-outlined">draw</span>Tulis Tangan</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="kpc-calc" class="kpc-wrap">' +
+        '<div class="kpc-disp">' +
+          '<div class="kpc-top" id="kpc-top"></div>' +
+          '<div class="kpc-main" id="kpc-main">0</div>' +
+          '<div class="kpc-low"><button type="button" class="kpc-mini" id="kpc-copy" title="Salin angka"><span class="material-symbols-outlined">content_copy</span>Salin</button><div class="kpc-prev" id="kpc-prev"></div></div>' +
+        '</div>' +
+        '<div class="kpc-pads">' +
+          '<div class="kpc-sci" id="kpc-sci"></div>' +
+          '<div class="kpc-keys" id="kpc-keys">' + KEYS.map(function (k) { return '<button type="button" class="kpc-k' + (k[2] ? ' ' + k[2] : '') + '" data-k="' + k[0] + '"' + (k[3] ? ' title="' + k[3] + '"' : '') + '><span>' + k[1] + '</span></button>'; }).join('') + '</div>' +
+        '</div>' +
+        '<div class="kpc-hist"><div class="kpc-hist-h"><span>Riwayat</span><button type="button" class="kpc-mini" id="kpc-hist-c"><span class="material-symbols-outlined">delete</span>Hapus riwayat</button></div><div class="kpc-hist-l" id="kpc-hist-l"></div></div>' +
+      '</div>' +
+      '<div id="kpc-pad" style="display:none">' +
+        '<div class="kpc-tools">' +
+          '<button type="button" class="kpc-tb" id="kpc-undo"><span class="material-symbols-outlined">undo</span>Urungkan</button>' +
+          '<button type="button" class="kpc-tb" id="kpc-wipe"><span class="material-symbols-outlined">delete</span>Hapus semua</button>' +
+          '<div class="kpc-st" id="kpc-st"></div>' +
+        '</div>' +
+        '<div class="kpc-cvw" id="kpc-cvw"><canvas id="kpc-cv"></canvas><div class="kpc-hint" id="kpc-hint"><div>Tulis hitungan di sini dengan jari atau pena.<br>Contoh: <b>12.500 \u00d7 3 + 4.000 =</b><br>Jawabannya muncul sendiri begitu berhenti menulis.</div></div></div>' +
+        '<div class="kpc-list" id="kpc-list"></div>' +
+        '<div class="kpc-note">Satu hitungan satu baris. Tulisan dibaca oleh AI lewat server, jadi perlu internet. Angka hasilnya dihitung oleh aplikasi dari tulisan yang terbaca, jadi periksa dulu baris "Terbaca" sebelum dipakai.</div>' +
+      '</div>';
+  }
+
+  function setMode(m) {
+    if (m !== 'ilmiah' && m !== 'tulis') m = 'biasa';
+    S.mode = m;
+    try { localStorage.setItem(LS_MODE, m); } catch (e) {}
+    var p = $('calc-sub-hitung'); if (!p) return;
+    Array.prototype.forEach.call(p.querySelectorAll('.kpc-seg button'), function (b) { b.classList.toggle('on', b.getAttribute('data-mode') === m); });
+    $('kpc-calc').style.display = m === 'tulis' ? 'none' : '';
+    $('kpc-calc').classList.toggle('sci', m === 'ilmiah');
+    $('kpc-pad').style.display = m === 'tulis' ? '' : 'none';
+    $('kpc-sub').textContent = m === 'tulis' ? 'Tulis hitungan, jawabannya muncul sendiri.' : m === 'ilmiah' ? 'Akar, pangkat, sin, cos, tan, log, dan lainnya.' : 'Hitung cepat sehari-hari.';
+    if (m === 'ilmiah') $('kpc-sci').innerHTML = sciHtml();
+    if (m === 'tulis') padOpen(); else paint();
+  }
+
+  function wire(p) {
+    p.addEventListener('click', function (ev) {
+      var t = ev.target.closest ? ev.target.closest('button') : null; if (!t || !p.contains(t)) return;
+      var k = t.getAttribute('data-k'), md = t.getAttribute('data-mode'), h = t.getAttribute('data-h'), cp = t.getAttribute('data-copy');
+      if (md) { setMode(md); return; }
+      if (k === '2nd') { S.second = !S.second; $('kpc-sci').innerHTML = sciHtml(); return; }
+      if (k === 'deg') { M.setDeg(!M.isDeg()); $('kpc-sci').innerHTML = sciHtml(); paint(); return; }
+      if (k) { press(k); if (S.second && t.parentNode && t.parentNode.id === 'kpc-sci') { S.second = false; $('kpc-sci').innerHTML = sciHtml(); } return; }
+      if (h != null) { var it = S.hist[+h]; if (it) { M.setAns(it.r); S.tok = M.toTokens(it.r); S.just = true; S.top = M.pretty(it.e) + ' ='; paint(); } return; }
+      if (cp != null) { copyText(cp); return; }
+      if (t.id === 'kpc-copy') { var v = current(); if (v == null) toast('Hitungannya belum lengkap'); else copyText(M.plain(v)); return; }
+      if (t.id === 'kpc-hist-c') { S.hist = []; saveHist(); paint(); return; }
+      if (t.id === 'kpc-undo') { padUndo(); return; }
+      if (t.id === 'kpc-wipe') { padWipe(); return; }
+      if (t.id === 'kpc-retry') { padSolve(); return; }
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (S.mode === 'tulis' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (!p.offsetParent) return;
+      var a = document.activeElement, tag = a && a.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (a && a.isContentEditable)) return;
+      if (document.querySelector('.kpd-ov')) return;
+      var c = ev.key, k = null;
+      if (/^[0-9]$/.test(c)) k = c;
+      else if (c === '.' || c === ',') k = '.';
+      else if (c === '+' || c === '-' || c === '*' || c === '/' || c === '^' || c === '(' || c === ')' || c === '%' || c === '!') k = c;
+      else if (c === 'x' || c === 'X') k = '*';
+      else if (c === 'Enter' || c === '=') k = 'eq';
+      else if (c === 'Backspace') k = 'back';
+      else if (c === 'Delete') k = 'clear';
+      if (!k) return;
+      ev.preventDefault();
+      if (a && a.blur && a !== document.body && p.contains(a)) a.blur();
+      press(k);
+    });
+  }
+
+  /* ================= mode tulis tangan ================= */
+  var H = { strokes: [], cur: null, epoch: 0, ver: 0, busy: false, dirty: false, timer: 0, penSeen: false, cv: null, g: null, w: 0, h: 0, dpr: 1, ans: [], stale: false, rows: [], ready: false };
+  function ink() { return document.documentElement.classList.contains('dark') ? '#f1f5f9' : '#0f172a'; }
+  function cssVar(n, fb) { try { var v = getComputedStyle($('calc-sub-hitung')).getPropertyValue(n).trim(); return v || fb; } catch (e) { return fb; } }
+  function padFit() {
+    var w = $('kpc-cvw'); if (!w || !H.cv) return;
+    var r = w.getBoundingClientRect(); if (r.width < 10 || r.height < 10) return;
+    var dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    if (Math.abs(r.width - H.w) < 0.5 && Math.abs(r.height - H.h) < 0.5 && dpr === H.dpr) return;
+    H.w = r.width; H.h = r.height; H.dpr = dpr;
+    H.cv.width = Math.round(r.width * dpr); H.cv.height = Math.round(r.height * dpr);
+    padDraw();
+  }
+  function strokePath(g, st) {
+    var p = st.pts;
+    g.beginPath(); g.moveTo(p[0][0], p[0][1]);
+    if (p.length < 3) { g.lineTo(p[p.length - 1][0] + 0.01, p[p.length - 1][1] + 0.01); }
+    else {
+      for (var i = 1; i < p.length - 1; i++) g.quadraticCurveTo(p[i][0], p[i][1], (p[i][0] + p[i + 1][0]) / 2, (p[i][1] + p[i + 1][1]) / 2);
+      g.lineTo(p[p.length - 1][0], p[p.length - 1][1]);
+    }
+    g.stroke();
+  }
+  function padDraw() {
+    var g = H.g; if (!g) return;
+    g.setTransform(H.dpr, 0, 0, H.dpr, 0, 0);
+    g.clearRect(0, 0, H.w, H.h);
+    g.strokeStyle = cssVar('--kc-rule', 'rgba(100,116,139,.16)'); g.lineWidth = 1;
+    for (var y = 64; y < H.h; y += 64) { g.beginPath(); g.moveTo(12, y + 0.5); g.lineTo(H.w - 12, y + 0.5); g.stroke(); }
+    g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = ink();
+    H.strokes.forEach(function (st) { g.lineWidth = st.w; strokePath(g, st); });
+    if (H.cur) { g.lineWidth = H.cur.w; strokePath(g, H.cur); }
+    if (H.ans.length) {
+      g.save(); g.globalAlpha = H.stale ? 0.35 : 1; g.fillStyle = cssVar('--kc-ans', '#ea580c'); g.textBaseline = 'middle';
+      H.ans.forEach(function (a) { g.font = '700 ' + a.size + 'px "Noteworthy","Bradley Hand","Segoe Print","Comic Sans MS",cursive'; g.fillText(a.text, a.x, a.y); });
+      g.restore();
+    }
+    var hint = $('kpc-hint'); if (hint) hint.style.display = (H.strokes.length || H.cur) ? 'none' : '';
+    var u = $('kpc-undo'), wp = $('kpc-wipe'); if (u) u.disabled = !H.strokes.length; if (wp) wp.disabled = !H.strokes.length;
+  }
+  function padStatus(kind, text, retry) {
+    var s = $('kpc-st'); if (!s) return;
+    s.className = 'kpc-st' + (kind ? ' ' + kind : '');
+    s.innerHTML = esc(text || '') + (retry ? ' <button type="button" id="kpc-retry">Coba lagi</button>' : '');
+  }
+  function padList() {
+    var l = $('kpc-list'); if (!l) return;
+    if (!H.rows.length) { l.innerHTML = ''; return; }
+    l.innerHTML = '<div class="kpc-list-h">Terbaca</div>' + H.rows.map(function (r) {
+      if (!r.ok) return '<div class="kpc-it no"><span class="t">' + esc(r.text || 'Tulisan ini belum terbaca') + ' (belum bisa dihitung)</span></div>';
+      return '<div class="kpc-it"><span class="t">' + esc(r.text) + (r.kata ? ', jawabannya ' : ' ') + '<b>' + (r.kata ? '' : '= ') + esc(r.res) + '</b>' + (r.beda ? '<small class="w">AI menjawab ' + esc(r.beda) + '. Periksa lagi tulisannya.</small>' : '') + '</span>' + (r.ai ? '<span class="ai" title="Dijawab oleh AI, bukan dihitung aplikasi">AI</span>' : '') +
+        '<button type="button" class="kpc-mini" data-copy="' + esc(r.raw) + '" title="Salin hasil"><span class="material-symbols-outlined">content_copy</span></button></div>';
+    }).join('');
+  }
+  function padChanged(reset) {
+    H.ver++;
+    if (reset) { H.epoch++; H.ans = []; H.rows = []; padList(); }
+    H.stale = H.ans.length > 0;
+    clearTimeout(H.timer);
+    if (!H.strokes.length) { H.stale = false; padStatus('', ''); padDraw(); return; }
+    padDraw();
+    H.timer = setTimeout(padSolve, 1200);
+  }
+  function padUndo() { if (!H.strokes.length) return; H.strokes.pop(); padChanged(true); }
+  function padWipe() { if (!H.strokes.length) return; H.strokes = []; padChanged(true); }
+  function padExport(strokes) {
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    strokes.forEach(function (st) { var b = boxOf(st); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); });
+    var pad = 28; x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+    var w = Math.max(96, x1 - x0), h = Math.max(96, y1 - y0), big = Math.max(w, h);
+    var sc = big > 1200 ? 1200 / big : big < 500 ? Math.min(2, 500 / big) : 1;
+    var c = document.createElement('canvas'); c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+    var g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.setTransform(sc, 0, 0, sc, -x0 * sc, -y0 * sc);
+    g.strokeStyle = '#000'; g.lineCap = 'round'; g.lineJoin = 'round';
+    strokes.forEach(function (st) { g.lineWidth = Math.max(st.w, 2.2 / sc); strokePath(g, st); });
+    return { b64: c.toDataURL('image/jpeg', 0.85).split(',')[1], x0: x0, y0: y0, w: w, h: h };
+  }
+  function solveItem(it) {
+    var raw = String((it && it.baca) || '').trim(), n = M.normalize(raw);
+    var j = String((it && it.jawab) == null ? '' : it.jawab).trim().replace(/\s+/g, ''), num = /^-?\d+(\.\d+)?$/.test(j);
+    try {
+      var v = M.evaluate(n), out = { ok: true, text: M.pretty(n), res: M.fmt(v), raw: M.plain(v), ai: false };
+      if (num) { var jv = parseFloat(j), d = Math.abs(jv - v); if (d > 0.006 && d > 0.005 * Math.abs(v)) out.beda = M.fmt(jv); }
+      return out;
+    } catch (e) {
+      j = String((it && it.jawab) == null ? '' : it.jawab).trim();
+      if (!j) return { ok: false, text: raw };
+      return { ok: true, text: raw.replace(/\s*=\s*$/, ''), res: num ? M.fmt(parseFloat(j)) : j, raw: num ? M.plain(parseFloat(j)) : j, ai: true, kata: !num };
+    }
+  }
+  function padApply(items, ex, strokes) {
+    var segs = segments(strokes);
+    items.forEach(function (it) {
+      var b = it && it.box; it.rect = null;
+      if (Array.isArray(b) && b.length === 4 && b.every(function (n) { return typeof n === 'number' && isFinite(n); }) && b[2] > b[0] && b[3] > b[1])
+        it.rect = { x0: ex.x0 + b[1] / 1000 * ex.w, y0: ex.y0 + b[0] / 1000 * ex.h, x1: ex.x0 + b[3] / 1000 * ex.w, y1: ex.y0 + b[2] / 1000 * ex.h };
+    });
+    var map = matchItems(items, segs);
+    H.rows = items.map(solveItem);
+    H.ans = [];
+    var g = H.g;
+    H.rows.forEach(function (r, i) {
+      var s = segs[map[i]]; if (!r.ok || !s) return;
+      var size = Math.max(18, Math.min(44, (s.y1 - s.y0) * 0.8)), text = (items[i].samaDengan || r.kata ? '' : '= ') + r.res;
+      var lebar = function (z) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.font = '700 ' + z + 'px "Noteworthy","Bradley Hand","Segoe Print","Comic Sans MS",cursive'; var w = g.measureText(text).width; g.restore(); return w; };
+      var tw = lebar(size), x = s.x1 + Math.max(10, size * 0.4), y = (s.y0 + s.y1) / 2;
+      while (x + tw > H.w - 6 && size > 20) { size -= 2; tw = lebar(size); x = s.x1 + Math.max(10, size * 0.4); }
+      if (x + tw > H.w - 6) { size = Math.max(18, Math.min(44, (s.y1 - s.y0) * 0.8)); tw = lebar(size); x = Math.max(6, H.w - tw - 8); y = s.y1 + size * 0.75; }
+      H.ans.push({ text: text, x: x, y: Math.min(H.h - size / 2, y), size: size });
+    });
+    padList();
+  }
+  function padSolve() {
+    clearTimeout(H.timer);
+    if (!H.strokes.length) return;
+    if (H.busy) { H.dirty = true; return; }
+    if (navigator.onLine === false) { padStatus('err', 'Perlu internet untuk membaca tulisan.', true); return; }
+    var url = apiUrl(), l = lic() || {};
+    if (!url) { padStatus('err', 'Server belum siap.', true); return; }
+    var strokes = H.strokes.slice(), epoch = H.epoch, ver = H.ver, ex;
+    try { ex = padExport(strokes); } catch (e) { padStatus('err', 'Tulisan tidak bisa disiapkan.', true); return; }
+    H.busy = true; H.dirty = false;
+    padStatus('busy', 'Membaca tulisan\u2026');
+    var ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var to = setTimeout(function () { try { ctl && ctl.abort(); } catch (e) {} }, 45000);
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', signal: ctl ? ctl.signal : undefined,
+      body: JSON.stringify({ action: 'hitung_tulisan', token: l.token || '', image: ex.b64, mime: 'image/jpeg' }) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        clearTimeout(to); H.busy = false;
+        if (epoch !== H.epoch) { if (H.strokes.length) padSolve(); else padStatus('', ''); return; }
+        if (!res || !res.success) {
+          var msg = String((res && res.message) || 'Tulisan belum bisa dibaca.');
+          if (/action tidak (dikenal|valid)/i.test(msg)) msg = 'Mode tulis tangan belum dipasang di server (berkas server-hitung-tulisan.js).';
+          padStatus('err', msg, true); return;
+        }
+        var items = (res.data && Array.isArray(res.data.items)) ? res.data.items.filter(function (x) { return x && typeof x === 'object'; }).slice(0, 20) : [];
+        padApply(items, ex, strokes);
+        H.stale = ver !== H.ver;
+        padDraw();
+        if (!items.length) padStatus('', 'Belum ada hitungan yang terbaca.');
+        else padStatus('ok', items.length + ' hitungan terbaca');
+        if (H.dirty) { H.dirty = false; if (!H.cur) padSolve(); }
+      })
+      .catch(function () {
+        clearTimeout(to); H.busy = false;
+        if (epoch !== H.epoch && !H.strokes.length) { padStatus('', ''); return; }
+        padStatus('err', 'Gagal terhubung ke server. Periksa internet.', true);
+      });
+  }
+  function padPos(e) { var r = H.cv.getBoundingClientRect(); return [Math.round((e.clientX - r.left) * 10) / 10, Math.round((e.clientY - r.top) * 10) / 10]; }
+  function padInit() {
+    if (H.ready) return;
+    var cv = $('kpc-cv'); if (!cv) return;
+    H.cv = cv; H.g = cv.getContext('2d'); H.ready = true;
+    cv.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'pen') H.penSeen = true;
+      if (e.pointerType === 'touch' && H.penSeen) return;
+      if (H.cur || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      e.preventDefault();
+      try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+      clearTimeout(H.timer);
+      H.cur = { id: e.pointerId, w: e.pointerType === 'pen' ? 2.4 : e.pointerType === 'touch' ? 3 : 2.6, pts: [padPos(e)] };
+      H.stale = H.ans.length > 0;
+      padDraw();
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (!H.cur || e.pointerId !== H.cur.id) return;
+      e.preventDefault();
+      var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null; if (!evs || !evs.length) evs = [e];
+      var g = H.g, pts = H.cur.pts;
+      g.setTransform(H.dpr, 0, 0, H.dpr, 0, 0); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = ink(); g.lineWidth = H.cur.w;
+      evs.forEach(function (ce) {
+        var p = padPos(ce), q = pts[pts.length - 1];
+        if (Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) < 0.8) return;
+        g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(p[0], p[1]); g.stroke();
+        pts.push(p);
+      });
+    });
+    function end(e) {
+      if (!H.cur || e.pointerId !== H.cur.id) return;
+      try { cv.releasePointerCapture(e.pointerId); } catch (x) {}
+      var st = H.cur; H.cur = null;
+      H.strokes.push({ w: st.w, pts: st.pts });
+      padChanged(false);
+    }
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+    cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    cv.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(function () { if (S.mode === 'tulis') padFit(); }).observe($('kpc-cvw'));
+    else window.addEventListener('resize', function () { if (S.mode === 'tulis') padFit(); });
+    try { new MutationObserver(function () { if (S.mode === 'tulis') padDraw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] }); } catch (e) {}
+  }
+  function padOpen() { padInit(); padFit(); padDraw(); padList(); }
+
+  /* ================= pasang ke menu Kalkulator ================= */
+  function build() {
+    var menu = document.querySelector('#calc-menu-grid .grid'), anyPanel = $('calc-sub-currency');
+    if (!menu || !anyPanel) return false;
+    var card = $('kpc-menu'), p = $('calc-sub-hitung');
+    if (!isOwner()) { if (card) card.style.display = 'none'; return false; }
+    addCss();
+    if (!card) {
+      card = document.createElement('button');
+      card.id = 'kpc-menu'; card.type = 'button';
+      card.className = 'p-5 bg-white dark:bg-slate-800 border border-outline-variant rounded-2xl shadow-sm hover:border-primary transition-all text-left flex items-start gap-4 group cursor-pointer';
+      card.innerHTML = '<div class="p-3 rounded-xl group-hover:scale-110 transition-transform" style="background:rgba(37,99,235,.12);color:#2563eb"><span class="material-symbols-outlined text-2xl">calculate</span></div>' +
+        '<div><h3 class="font-bold text-sm text-on-surface group-hover:text-primary">Kalkulator</h3><p class="text-[11px] text-gray-500 mt-1">Kalkulator biasa dan ilmiah, plus mode tulis tangan: tulis hitungan dengan jari atau pena, jawabannya muncul sendiri.</p></div>';
+      card.onclick = function () { try { openCalcSub('calc-sub-hitung'); } catch (e) {} if (!window.MutationObserver) { sync(); setMode(S.mode); } };
+      menu.insertBefore(card, menu.firstElementChild);
+    }
+    card.style.display = '';
+    if (!p) {
+      p = document.createElement('div');
+      p.id = 'calc-sub-hitung';
+      p.className = 'calc-sub-item hidden bg-white dark:bg-slate-800 border border-outline-variant rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm';
+      p.innerHTML = panelHtml();
+      anyPanel.parentNode.insertBefore(p, anyPanel);
+      loadHist();
+      wire(p);
+      var m = 'biasa'; try { m = localStorage.getItem(LS_MODE) || 'biasa'; } catch (e) {}
+      S.mode = m;
+    }
+    return true;
+  }
+  function sync() {
+    var pg = $('page-kalkulator'), c = $('calc-sub-container'), p = $('calc-sub-hitung');
+    var on = !!(pg && c && p && !pg.classList.contains('hidden') && !c.classList.contains('hidden') && !p.classList.contains('hidden'));
+    document.body.classList.toggle('kpc-open', on);
+    return on;
+  }
+  var wasOn = false;
+  function tick() { try { build(); watch(); } catch (e) {} var on = sync(); if (on && !wasOn) setMode(S.mode); wasOn = on; }
+  function watch() {
+    if (!window.MutationObserver) return;
+    ['page-kalkulator', 'calc-sub-container', 'calc-sub-hitung'].forEach(function (id) {
+      var el = $(id);
+      if (el && !el.__kpc) { el.__kpc = true; new MutationObserver(tick).observe(el, { attributes: true, attributeFilter: ['class'] }); }
+    });
+  }
+  function init() { try { build(); watch(); } catch (e) {} }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  window.addEventListener('load', init);
+})();
+  </script>
+  <script>
 /* Foto nota/struk → isi form transaksi otomatis (dibaca AI Gemini lewat server). Uji coba: khusus pemilik. */
 (function () {
   'use strict';
