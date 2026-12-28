@@ -127,7 +127,7 @@ function hitungTulisan_(params) {
   if (!kunci) return { success: false, code: "KUNCI_AI", message: "Kunci AI tidak ditemukan di server. Tambahkan Properti Skrip GEMINI_API_KEY." };
 
   var isi = {
-    contents: [{ role: "user", parts: [{ text: HT_PERINTAH_ }, { inlineData: { mimeType: mime, data: img } }] }],
+    contents: [{ role: "user", parts: [{ text: HT_PERINTAH_ }, { inline_data: { mime_type: mime, data: img } }] }],
     generationConfig: { temperature: 0, responseMimeType: "application/json" }
   };
 
