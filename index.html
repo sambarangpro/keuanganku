@@ -6936,7 +6936,7 @@
       '#kpdep .it .ac .use{background:#059669;border-color:#059669;color:#fff}',
       '#kpdep .note{font-size:11px;color:#92400e;margin-top:10px;line-height:1.5}html.dark #kpdep .note{color:#fcd34d}',
       '#kpacc-ov{position:fixed;inset:0;z-index:2147483200;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .2s}',
-      '#kpacc-ov.in{opacity:1}#kpacc-ov .sh{width:100%;max-width:560px;max-height:88vh;overflow:auto;background:#fff;border-radius:24px 24px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));transform:translateY(30px);transition:transform .25s}',
+      '#kpacc-ov.in{opacity:1}#kpacc-ov .sh{width:100%;max-width:560px;max-height:88vh;overflow:auto;background:#fff;border-radius:24px 24px 0 0;padding:18px 18px 0;transform:translateY(30px);transition:transform .25s}',
       '#kpacc-ov.in .sh{transform:none}html.dark #kpacc-ov .sh{background:#0f172a;color:#e2e8f0}',
       '@media(min-width:700px){#kpacc-ov{align-items:center}#kpacc-ov .sh{border-radius:24px}}',
       '#kpacc-ov .grab{width:44px;height:5px;border-radius:9px;background:#cbd5e1;margin:-6px auto 12px}',
@@ -6953,9 +6953,18 @@
       '#kpacc-ov .dep{background:#fffbeb;border:1px solid #fde68a}html.dark #kpacc-ov .dep{background:rgba(217,119,6,.1);border-color:rgba(251,191,36,.3)}',
       '#kpacc-ov .dep .ac{display:flex;gap:6px;margin-top:8px}#kpacc-ov .dep .ac button{flex:1;padding:7px 6px;border-radius:10px;border:1px solid #e2e8f0;background:transparent;font-weight:800;font-size:11.5px;cursor:pointer;color:inherit}',
       '#kpacc-ov .dep .ac .use{background:#059669;border-color:#059669;color:#fff}',
-      '#kpacc-ov .ft{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:18px}',
+      '#kpacc-ov .ft{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:8px;padding:10px 0 calc(18px + env(safe-area-inset-bottom,0px));position:sticky;bottom:0;z-index:2;background:#fff}html.dark #kpacc-ov .ft{background:#0f172a}',
       '#kpacc-ov .ft button{padding:12px;border-radius:14px;font-weight:800;font-size:13px;cursor:pointer;border:1px solid #e2e8f0;background:transparent;color:inherit}',
       '#kpacc-ov .ft .go{background:#2563eb;border-color:#2563eb;color:#fff}',
+      '#kpacc-ov .sec .hc{float:right;text-transform:none;letter-spacing:0;font-weight:700}',
+      '#kpacc-ov .hx{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #eef2f7}html.dark #kpacc-ov .hx{border-color:#1e293b}#kpacc-ov .hx:last-child{border-bottom:0}',
+      '#kpacc-ov .hx .i{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;flex:none;background:#e2e8f0;color:#475569}#kpacc-ov .hx .i .material-symbols-outlined{font-size:17px}',
+      '#kpacc-ov .hx .i.in{background:#dcfce7;color:#15803d}#kpacc-ov .hx .i.out{background:#fee2e2;color:#b91c1c}',
+      'html.dark #kpacc-ov .hx .i{background:#334155;color:#cbd5e1}html.dark #kpacc-ov .hx .i.in{background:rgba(34,197,94,.18);color:#4ade80}html.dark #kpacc-ov .hx .i.out{background:rgba(239,68,68,.18);color:#f87171}',
+      '#kpacc-ov .hx .n{min-width:0;flex:1}#kpacc-ov .hx .n b{display:block;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#kpacc-ov .hx .n small{display:block;font-size:10.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '#kpacc-ov .hx strong{font-size:12.5px;white-space:nowrap}#kpacc-ov .hx strong.in{color:#059669}#kpacc-ov .hx strong.out{color:#dc2626}html.dark #kpacc-ov .hx strong.in{color:#34d399}html.dark #kpacc-ov .hx strong.out{color:#f87171}',
+      '#kpacc-ov .hall{width:100%;margin-top:6px;padding:10px;border-radius:12px;border:1px solid #dbeafe;background:#eff6ff;font-weight:800;font-size:12px;color:#1d4ed8;cursor:pointer}html.dark #kpacc-ov .hall{background:rgba(37,99,235,.14);border-color:rgba(96,165,250,.3);color:#93c5fd}',
+      '#kpacc-ov .hn{font-size:11.5px;color:#64748b;margin-top:4px}',
       '.kpdep-acc{margin:-4px 0 0;font-size:11px;font-weight:700;color:#b45309;display:flex;align-items:center;gap:4px}',
       'html.dark .kpdep-acc{color:#fbbf24}.kpdep-acc .material-symbols-outlined{font-size:14px}'
     ].join('');
@@ -7054,6 +7063,25 @@
     var dt = (g.accountDetails || {})[acc] || {}, col = '#2563eb';
     try { var card = Array.prototype.find.call(document.querySelectorAll('.acc-card'), function (c) { var n = c.querySelector('.acc-card-name'); return n && n.textContent.trim() === acc; }); if (card) col = getComputedStyle(card).getPropertyValue('--acc-color').trim() || col; } catch (e) {}
     var pOwn = bal > 0 ? Math.max(0, Math.min(100, own / bal * 100)) : 100;
+    /* riwayat khusus kartu ini: hanya transaksi yang memakai rekening ini, terbaru di atas */
+    var hist = (g.recentHistory || []).map(function (t, i) { return { t: t, i: i }; }).filter(function (x) { return x.t && (x.t.dariAcc === acc || x.t.keAcc === acc); });
+    hist.sort(function (a, b) {
+      var da = String(a.t.rawDate || ''), db = String(b.t.rawDate || ''); if (da !== db) return da < db ? 1 : -1;
+      var ca = Number(a.t.createdAt) || 0, cb = Number(b.t.createdAt) || 0; if (ca !== cb) return cb - ca;
+      return a.i - b.i;
+    });
+    var BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'], HMAX = 5;
+    var tgl = function (t) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(t.rawDate || '')); return m ? (+m[3]) + ' ' + BLN[+m[2] - 1] + ' ' + m[1] : String(t.dateTime || ''); };
+    var histHtml = '<div class="sec">Riwayat kartu ini' + (hist.length ? '<span class="hc">' + hist.length + ' transaksi</span>' : '') + '</div>' +
+      (hist.length ? '<div class="hl">' + hist.slice(0, HMAX).map(function (x) {
+        var t = x.t, masuk = t.keAcc === acc, keluar = t.dariAcc === acc, netral = masuk && keluar, lawan = masuk ? t.dariAcc : t.keAcc;
+        var ket = !netral && !NA(lawan) ? (masuk ? 'dari ' : 'ke ') + lawan : (!NA(t.category) ? t.category : (t.cashflow || ''));
+        var kls = netral ? '' : masuk ? 'in' : 'out';
+        return '<div class="hx"><div class="i ' + kls + '"><span class="material-symbols-outlined">' + (netral ? 'sync_alt' : masuk ? 'south_west' : 'north_east') + '</span></div>' +
+          '<div class="n"><b>' + esc(t.name || t.category || t.cashflow || 'Transaksi') + '</b><small>' + esc(tgl(t) + (ket ? ' \u00b7 ' + ket : '')) + '</small></div>' +
+          '<strong class="' + kls + '">' + (netral ? '' : masuk ? '+' : '\u2212') + money(Number(t.amount) || 0) + '</strong></div>';
+      }).join('') + '</div><button type="button" class="hall" data-all="1">' + (hist.length > HMAX ? 'Lihat semua ' + hist.length + ' transaksi kartu ini' : 'Buka di tabel riwayat') + '</button>'
+        : '<p class="hn">Belum ada transaksi di kartu ini.</p>');
     var ov = document.createElement('div'); ov.id = 'kpacc-ov';
     ov.innerHTML = '<div class="sh" role="dialog" aria-modal="true"><div class="grab"></div>' +
       '<div class="top"><div class="ic" style="background:' + esc(col) + '"><span class="material-symbols-outlined">account_balance_wallet</span></div><div><b>' + esc(acc) + '</b><small>' + esc(dt.bankName && dt.bankName !== acc ? dt.bankName : 'Rincian dana di rekening ini') + '</small></div></div>' +
@@ -7066,6 +7094,7 @@
           '<div class="ac"><button type="button" class="use" data-use="' + esc(x.c.name) + '">Pakai (jadi pemasukan)</button><button type="button" data-back="' + esc(x.c.name) + '">Kembalikan</button></div></div>';
       }).join('') +
       (items.length ? '' : '<p style="font-size:11.5px;color:#64748b;margin-top:8px">Belum ada titipan pelanggan di rekening ini. Catat titipan lewat Transaksi → Tipe Cashflow "Deposit / Titipan Pelanggan (Masuk)".</p>') +
+      histHtml +
       '<div class="ft"><button type="button" data-x="1">Tutup</button><button type="button" class="go" data-go="1">Catat transaksi</button></div></div>';
     document.body.appendChild(ov);
     requestAnimationFrame(function () { ov.classList.add('in'); });
@@ -7073,10 +7102,28 @@
     ov.addEventListener('click', async function (e) {
       if (e.target === ov || e.target.closest('[data-x]')) return close();
       if (e.target.closest('[data-go]')) { close(); try { origOpen && origOpen(acc); } catch (x) {} return; }
+      if (e.target.closest('[data-all]')) { close(); openHistoryFor(acc); return; }
       var b = e.target.closest('[data-use],[data-back]'); if (!b) return;
       close(); await onPanel({ target: b });
       setTimeout(function () { accSheet(acc); }, 120);
     });
+  }
+  /* buka tabel riwayat (menu Transaksi) yang disaring ke satu rekening, semua waktu */
+  function openHistoryFor(acc) {
+    try { if (typeof navTo === 'function') navTo('transaksi'); } catch (e) {}
+    setTimeout(function () {
+      try {
+        var fa = $('rep-filter-account'), fm = $('rep-filter-mode'), fc = $('rep-filter-cashflow'), fk = $('rep-filter-category');
+        if (fa && !Array.prototype.some.call(fa.options, function (o) { return o.value === acc; })) { var o = document.createElement('option'); o.value = acc; o.textContent = acc; fa.appendChild(o); }
+        if (fc && fc.value !== 'all') { fc.value = 'all'; if (typeof onCashflowFilterChange === 'function') onCashflowFilterChange(); }
+        if (fk) fk.value = 'all';
+        if (fm) { fm.value = 'all'; if (typeof toggleFilterModeInputs === 'function') toggleFilterModeInputs(); }
+        if (fa) fa.value = acc;
+        if (typeof renderHistoryTable === 'function') renderHistoryTable();
+        var area = $('report-printable-area'); if (area) area.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (typeof showSyncToast === 'function') showSyncToast('Riwayat hanya menampilkan "' + acc + '". Ubah saringan Akun untuk melihat semua.');
+      } catch (e) { console.warn('riwayat kartu', e); }
+    }, 250);
   }
   function wrapAcc() {
     var f = window.openTxForAccount; if (typeof f !== 'function' || f.__kpacc) return;
@@ -12411,7 +12458,7 @@
                   <span>Potong Dari Akun</span>
                 </label>
                 <select id="tx-admin-account" class="w-full px-3 py-2 border border-outline-variant rounded-xl text-sm bg-surface dark:bg-slate-800 text-on-surface focus:ring-1 focus:ring-primary outline-none cursor-pointer">
-                  <option value="">Sama dengan Dari Account</option>
+                  <option value="">Sama dengan akun transaksi</option>
                 </select>
               </div>
             </div>
@@ -23776,7 +23823,7 @@ function formatReadableSheets(ss, parsed) {
       }
     }
 
-    function populateFormDropdowns() { let adminAcc = document.getElementById('tx-admin-account'); if (adminAcc && globalData.accounts) { adminAcc.innerHTML = `<option value="">Sama dengan Dari Account</option>`; globalData.accounts.forEach(a => { adminAcc.innerHTML += `<option value="${a}">${a}</option>`; }); } }
+    function populateFormDropdowns() { let adminAcc = document.getElementById('tx-admin-account'); if (adminAcc && globalData.accounts) { adminAcc.innerHTML = `<option value="">Sama dengan akun transaksi</option>`; globalData.accounts.forEach(a => { adminAcc.innerHTML += `<option value="${a}">${a}</option>`; }); } }
     // Setelah daftar kolom diisi ulang, pilih otomatis rekening dari kartu yang ditekan di Beranda
     function applyCashflowLogic() { try { __applyCashflowLogicBase(); } finally { applyPreferredTxAccount(); } }
     function __applyCashflowLogicBase() { let cf = document.getElementById('tx-cashflow').value; let catSelect = document.getElementById('tx-category'); let dariSelect = document.getElementById('tx-dari'); let keSelect = document.getElementById('tx-ke'); catSelect.innerHTML = '<option value="- not applicable -" selected>- not applicable -</option>'; dariSelect.innerHTML = '<option value="- not applicable -" selected>- not applicable -</option>'; keSelect.innerHTML = '<option value="- not applicable -" selected>- not applicable -</option>'; catSelect.disabled = false; dariSelect.disabled = false; keSelect.disabled = false; if (cf === 'Income') { dariSelect.disabled = true; fillOptions(catSelect, globalData.incomes); fillOptions(keSelect, globalData.accounts); } else if (cf === 'Pelunasan Piutang') { dariSelect.disabled = true; fillOptions(catSelect, Object.keys(globalData.receivablesData || {})); fillOptions(keSelect, globalData.accounts); } else if (cf === 'Cicilan / Utang Baru') { dariSelect.disabled = true; let allPeople = Object.keys(globalData.receivablesData || {}).concat(Object.keys(globalData.debtData || {})); fillOptions(catSelect, [...new Set(allPeople)]); fillOptions(keSelect, globalData.accounts); } else if (cf === 'Spending') { keSelect.disabled = true; fillOptions(catSelect, globalData.spendings); fillOptions(dariSelect, globalData.accounts); } else if (cf === 'Bayar Cicilan / Utang') { keSelect.disabled = true; let debtKeys = Object.keys(globalData.debtData || {}).concat(globalData.bills || []); fillOptions(catSelect, debtKeys); fillOptions(dariSelect, globalData.accounts); } else if (cf === 'Piutang Baru') { keSelect.disabled = true; fillOptions(catSelect, Object.keys(globalData.receivablesData || {})); fillOptions(dariSelect, globalData.accounts); } else if (cf === 'Transfer') { catSelect.disabled = true; fillOptions(dariSelect, globalData.accounts); fillOptions(keSelect, globalData.accounts); } else if (cf === 'Invest / Savings') { fillOptions(catSelect, Object.keys(globalData.investData || {})); fillOptions(dariSelect, globalData.accounts); fillOptions(keSelect, globalData.accounts); } else if (cf === 'Financial Goals') { fillOptions(catSelect, Object.keys(globalData.goalsData || {})); fillOptions(dariSelect, globalData.accounts); fillOptions(keSelect, globalData.accounts); } else if (cf === 'Dari Asset / Saving') { let combined = Object.keys(globalData.sinkingData || {}).concat(Object.keys(globalData.investData || {})); fillOptions(catSelect, combined); fillOptions(dariSelect, globalData.accounts); fillOptions(keSelect, globalData.accounts); } }
@@ -24105,7 +24152,13 @@ function formatReadableSheets(ss, parsed) {
       let dKe = getSelectedValueDirect('tx-ke'); 
       let rawAdmin = document.getElementById('tx-admin-fee').value.replace(/\./g, ''); 
       let dAdminFee = parseFloat(rawAdmin) || 0; 
-      let dAdminAcc = document.getElementById('tx-admin-account').value || dDari; 
+      // Akun pemotong biaya admin: pilihan pengguna. Bila dibiarkan "sama dengan akun transaksi": pakai Dari Akun;
+      // untuk transaksi uang MASUK (utang/cicilan baru, pemasukan, pelunasan piutang) Dari Akun kosong, jadi pakai Ke Akun.
+      let dAdminAcc = document.getElementById('tx-admin-account').value || (dDari !== '- not applicable -' ? dDari : dKe);
+      if (dAdminFee > 0 && (!dAdminAcc || dAdminAcc === '- not applicable -')) {
+        await kpAlert('Biaya admin belum bisa dicatat karena rekeningnya belum dipilih.\n\nPilih rekening di "Potong Dari Akun", lalu simpan lagi.');
+        return;
+      } 
       let timeFormatted = formatFullDateTime(dDate);
       if (!globalData.currentBalances) globalData.currentBalances = {};
 
@@ -24116,7 +24169,7 @@ function formatReadableSheets(ss, parsed) {
         if (dAdminFee > 0 && dAdminAcc && dAdminAcc !== '- not applicable -' && globalData.currentBalances.hasOwnProperty(dAdminAcc)) outByAcc[dAdminAcc] = (outByAcc[dAdminAcc] || 0) + dAdminFee;
         let warnLines = Object.keys(outByAcc).map(acc => {
           let now = Number(globalData.currentBalances[acc]) || 0;
-          let after = now - outByAcc[acc];
+          let after = now - outByAcc[acc] + ((dKe === acc && dDari !== acc) ? dAmount : 0);
           return after < 0 ? `• ${acc}: saldo sekarang ${formatRp(now)}, setelah transaksi ${formatRp(after)}` : null;
         }).filter(Boolean);
         if (warnLines.length && !await kpConfirm(`⚠️ Saldo akan MINUS\n\n${warnLines.join('\n')}\n\nMungkin ada pemasukan / transfer yang belum dicatat, atau rekening yang dipilih kurang tepat.\n\nTetap simpan transaksi ini?`)) {
