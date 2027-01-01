@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html class="light" lang="id">
 <head>
+  <meta charset="utf-8"/>
   <script>
 /* Database besar. Ruang localStorage iPhone/iPad hanya sekitar 5 MB (setengah dari Chrome di Android/laptop).
    Bila database (dengan foto nota) tidak muat, isinya disimpan di IndexedDB perangkat ini, yang jauh lebih lega.
@@ -1949,6 +1950,399 @@
 })();
   </script>
   <script>
+/* Hitung Pajak: pajak gaji karyawan (PPh 21 tarif efektif/TER), pajak usaha UMKM 0,5%, PPN, dan perkiraan pajak tahunan pribadi.
+   Pemilik membukanya dari menu Kalkulator; pengguna lain (tanpa menu Kalkulator) dari kartu "Hitung Pajak" di Rekapitulasi (layar penuh).
+   Dasar aturan per Januari 2027 — bila aturan berubah, cukup ubah angka di bagian "aturan" di bawah ini:
+   PP 58/2023 + PMK 168/2023 (TER), PMK 101/2016 (PTKP), UU HPP Pasal 17, PP 55/2022 jo. PP 20/2026 (UMKM), PMK 131/2024 (PPN). */
+(function () {
+  if (window.__kptax) return;
+  window.__kptax = true;
+
+  /* ---------- aturan ---------- */
+  var PER = 'Januari 2027';
+  /* Tarif efektif bulanan (Lampiran PP 58/2023). Tiap butir = "batas atas penghasilan bruto sebulan (ribu rupiah):tarif %" */
+  var TER_TEKS = {
+    A: '5400:0,5650:.25,5950:.5,6300:.75,6750:1,7500:1.25,8550:1.5,9650:1.75,10050:2,10350:2.25,10700:2.5,11050:3,11600:3.5,12500:4,13750:5,15100:6,16950:7,19750:8,24150:9,26450:10,28000:11,30050:12,32400:13,35400:14,39100:15,43850:16,47800:17,51400:18,56300:19,62200:20,68600:21,77500:22,89000:23,103000:24,125000:25,157000:26,206000:27,337000:28,454000:29,550000:30,695000:31,910000:32,1400000:33,0:34',
+    B: '6200:0,6500:.25,6850:.5,7300:.75,9200:1,10750:1.5,11250:2,11600:2.5,12600:3,13600:4,14950:5,16400:6,18450:7,21850:8,26000:9,27700:10,29350:11,31450:12,33950:13,37100:14,41100:15,45800:16,49500:17,53800:18,58500:19,64000:20,71000:21,80000:22,93000:23,109000:24,129000:25,163000:26,211000:27,374000:28,459000:29,555000:30,704000:31,957000:32,1405000:33,0:34',
+    C: '6600:0,6950:.25,7350:.5,7800:.75,8850:1,9800:1.25,10950:1.5,11200:1.75,12050:2,12950:3,14150:4,15550:5,17050:6,19500:7,22700:8,26600:9,28100:10,30100:11,32600:12,35400:13,38900:14,43000:15,47400:16,51200:17,55800:18,60400:19,66700:20,74500:21,83200:22,95600:23,110000:24,134000:25,169000:26,221000:27,390000:28,463000:29,561000:30,709000:31,965000:32,1419000:33,0:34'
+  };
+  var TER = {};
+  Object.keys(TER_TEKS).forEach(function (k) {
+    TER[k] = TER_TEKS[k].split(',').map(function (x) { var p = x.split(':'); return [p[0] === '0' ? Infinity : Number(p[0]) * 1000, Number(p[1])]; });
+  });
+  /* [kode, keterangan, PTKP setahun, kategori TER] */
+  var STATUS = [
+    ['TK0', 'Tidak menikah, 0 tanggungan (TK/0)', 54000000, 'A'],
+    ['TK1', 'Tidak menikah, 1 tanggungan (TK/1)', 58500000, 'A'],
+    ['TK2', 'Tidak menikah, 2 tanggungan (TK/2)', 63000000, 'B'],
+    ['TK3', 'Tidak menikah, 3 tanggungan (TK/3)', 67500000, 'B'],
+    ['K0', 'Menikah, 0 tanggungan (K/0)', 58500000, 'A'],
+    ['K1', 'Menikah, 1 tanggungan (K/1)', 63000000, 'B'],
+    ['K2', 'Menikah, 2 tanggungan (K/2)', 67500000, 'B'],
+    ['K3', 'Menikah, 3 tanggungan (K/3)', 72000000, 'C']
+  ];
+  /* Tarif Pasal 17: [batas atas penghasilan kena pajak setahun, tarif %] */
+  var LAPIS = [[60000000, 5], [250000000, 15], [500000000, 25], [5000000000, 30], [Infinity, 35]];
+  var BJ_PCT = 5, BJ_MAKS = 6000000;                                   /* biaya jabatan: 5%, paling banyak Rp6 juta setahun */
+  var UMKM_PCT = 0.5, UMKM_BEBAS = 500000000, UMKM_BATAS = 4800000000; /* PPh Final UMKM */
+  var PPN = { umum: 11, mewah: 12 };                                   /* umum: 12% x 11/12 harga = 11% */
+
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function rp(n) { n = Math.round(n || 0); return (n < 0 ? '-Rp ' : 'Rp ') + Math.abs(n).toLocaleString('id-ID'); }
+  function num(v) { return parseInt(String(v == null ? '' : v).split(',')[0].replace(/[^0-9]/g, ''), 10) || 0; }
+  function pct(n) { return String(n).replace('.', ',') + '%'; }
+  function statusOf(k) { for (var i = 0; i < STATUS.length; i++) if (STATUS[i][0] === k) return STATUS[i]; return STATUS[0]; }
+  function kode(s) { return s[0].replace(/(\d)$/, '/$1'); }
+
+  /* ---------- hitungan ---------- */
+  function ter(kat, bruto) {
+    var t = TER[kat] || TER.A;
+    for (var i = 0; i < t.length; i++) if (bruto <= t[i][0]) return { tarif: t[i][1], pajak: Math.round(bruto * t[i][1] / 100) };
+  }
+  function pasal17(pkp) {
+    var bawah = 0, total = 0, rinci = [];
+    LAPIS.forEach(function (l) {
+      if (pkp > bawah) { var kena = Math.min(pkp, l[0]) - bawah, pj = Math.round(kena * l[1] / 100); total += pj; rinci.push({ kena: kena, tarif: l[1], pajak: pj }); }
+      bawah = l[0];
+    });
+    return { total: total, rinci: rinci };
+  }
+  function pkpDari(neto, ptkp) { return Math.floor(Math.max(0, neto - ptkp) / 1000) * 1000; }
+
+  /* Pegawai tetap, bekerja setahun penuh. Januari-November: tarif efektif x bruto bulan itu. Desember: pajak setahun (Pasal 17) dikurangi yang sudah dipotong. */
+  function hitungGaji(o) {
+    var s = statusOf(o.status), kat = s[3], gaji = o.gaji || 0, iuran = o.iuran || 0, thr = o.thr || 0, bonus = o.bonus || 0;
+    var biasa = ter(kat, gaji), ekstra = [], potong = 0;
+    [['THR', thr], ['bonus', bonus]].forEach(function (e) {
+      if (e[1] > 0) { var t = ter(kat, gaji + e[1]); ekstra.push({ nama: e[0], jumlah: e[1], bruto: gaji + e[1], tarif: t.tarif, pajak: t.pajak }); potong += t.pajak; }
+    });
+    var nBiasa = 11 - ekstra.length; potong += nBiasa * biasa.pajak;
+    var bruto = gaji * 12 + thr + bonus;
+    var bj = Math.min(Math.round(bruto * BJ_PCT / 100), BJ_MAKS), iuranThn = iuran * 12;
+    var neto = Math.max(0, bruto - bj - iuranThn), pkp = pkpDari(neto, s[2]), p = pasal17(pkp);
+    return { status: s, kat: kat, tarif: biasa.tarif, pajakBulan: biasa.pajak, bersih: gaji - biasa.pajak - iuran, ekstra: ekstra, nBiasa: nBiasa, potong: potong,
+      bruto: bruto, bj: bj, iuran: iuranThn, neto: neto, ptkp: s[2], pkp: pkp, pajakTahun: p.total, rinci: p.rinci, desember: p.total - potong };
+  }
+  /* mode 'tahun': omzet = omzet setahun. mode 'bulan': omzet = omzet bulan ini, lalu = total omzet Januari s.d. bulan lalu. */
+  function hitungUmkm(o) {
+    var bebas = o.jenis === 'badan' ? 0 : UMKM_BEBAS, omzet = o.omzet || 0, lalu = o.mode === 'bulan' ? (o.lalu || 0) : 0;
+    var total = lalu + omzet, kena = Math.max(0, total - bebas) - Math.max(0, lalu - bebas);
+    return { bebas: bebas, total: total, kena: kena, pajak: Math.round(kena * UMKM_PCT / 100), sisaBebas: Math.max(0, bebas - total), lewat: total > UMKM_BATAS };
+  }
+  function hitungPpn(o) {
+    var r = PPN[o.jenis] || PPN.umum, harga = o.harga || 0, dasar, ppn;
+    if (o.arah === 'pisah') { dasar = Math.round(harga * 100 / (100 + r)); ppn = harga - dasar; }
+    else { dasar = harga; ppn = Math.round(harga * r / 100); }
+    return { tarif: r, dasar: dasar, ppn: ppn, total: dasar + ppn };
+  }
+  function hitungTahunan(o) {
+    var s = statusOf(o.status), gaji = o.gaji || 0, lain = o.lain || 0, iuran = o.iuran || 0, zakat = o.zakat || 0, kredit = o.kredit || 0;
+    var bj = Math.min(Math.round(gaji * BJ_PCT / 100), BJ_MAKS);
+    var netoGaji = Math.max(0, gaji - bj - iuran), neto = Math.max(0, netoGaji + lain - zakat);
+    var pkp = pkpDari(neto, s[2]), p = pasal17(pkp);
+    return { status: s, bj: bj, netoGaji: netoGaji, neto: neto, ptkp: s[2], pkp: pkp, pajak: p.total, rinci: p.rinci, selisih: p.total - kredit };
+  }
+
+  /* ---------- tampilan ---------- */
+  var css = '#calc-sub-pajak{--kpt:#0e7490;--kpt-tx:#0e7490}html.dark #calc-sub-pajak{--kpt-tx:#67e8f9}' +
+    '.kpt-tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}.kpt-tabs::-webkit-scrollbar{display:none}' +
+    '.kpt-tabs button{flex:none;padding:8px 13px;border-radius:999px;border:1px solid var(--ui-border,#e5e7eb);font-size:12px;font-weight:700;color:var(--ui-muted,#667085);background:var(--ui-card,#fff);white-space:nowrap}' +
+    '.kpt-tabs button.on{background:var(--kpt);border-color:var(--kpt);color:#fff}' +
+    '@media(max-width:520px){.kpt-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}.kpt-tabs button{padding:9px 8px}}' +
+    '.kpt-f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}@media(max-width:520px){.kpt-f{grid-template-columns:minmax(0,1fr)}}.kpt-f .full{grid-column:1/-1}.kpt-f>div{min-width:0}' +
+    '.kpt-f label,.kpt-lb{display:block;font-size:11px;font-weight:700;color:var(--ui-muted,#667085);margin-bottom:4px}' +
+    '.kpt-in{width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--ui-border-strong,#d0d5dd);border-radius:12px;font-size:14px;font-weight:700;background:var(--ui-card,#fff);color:var(--ui-text,#101828)}' +
+    'select.kpt-in{font-size:13px;text-overflow:ellipsis}' +
+    '.kpt-in:focus{outline:none;border-color:var(--kpt-tx);box-shadow:0 0 0 3px rgba(14,116,144,.18)}' +
+    '.kpt-hint{font-size:10.5px;line-height:1.45;color:var(--ui-muted,#667085);margin-top:4px}' +
+    '.kpt-seg{display:flex;flex-wrap:wrap;gap:6px}.kpt-seg button{flex:1 1 130px;padding:9px 10px;border-radius:12px;border:1px solid var(--ui-border-strong,#d0d5dd);font-size:12px;font-weight:700;line-height:1.3;color:var(--ui-muted,#667085);background:var(--ui-card,#fff)}' +
+    '.kpt-seg button.on{border-color:var(--kpt-tx);color:var(--kpt-tx);background:rgba(14,116,144,.10)}' +
+    '.kpt-more{border:1px dashed var(--ui-border-strong,#d0d5dd);border-radius:12px;padding:9px 12px}.kpt-more summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--kpt-tx)}' +
+    '.kpt-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.kpt-cards{grid-template-columns:1fr}}' +
+    '.kpt-card{border:1px solid var(--ui-border,#e5e7eb);border-radius:16px;padding:12px 14px;background:var(--ui-card,#fff)}' +
+    '.kpt-card.main{background:linear-gradient(135deg,rgba(14,116,144,.14),rgba(34,211,238,.06));border-color:rgba(14,116,144,.4)}' +
+    '.kpt-k{font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--kpt-tx)}' +
+    '.kpt-v{font-size:20px;font-weight:800;color:var(--ui-text,#101828);margin-top:2px}.kpt-s{font-size:11.5px;color:var(--ui-muted,#667085);margin-top:2px;line-height:1.45}' +
+    '.kpt-wrap{overflow-x:auto;border:1px solid var(--ui-border,#e5e7eb);border-radius:14px}' +
+    '.kpt-t{width:100%;border-collapse:collapse;font-size:12px}.kpt-t td{padding:8px 10px;border-bottom:1px solid var(--ui-border,#eef0f3);color:var(--ui-text,#101828);vertical-align:top}.kpt-t tr:last-child td{border-bottom:0}' +
+    '.kpt-t td.r{text-align:right;white-space:nowrap;font-weight:700}.kpt-t .m{font-size:10.5px;font-weight:500;color:var(--ui-muted,#667085)}' +
+    '.kpt-t tr.sum td{background:rgba(14,116,144,.09);font-weight:800}.kpt-th{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:var(--ui-muted,#667085);margin:2px 2px 6px}' +
+    '.kpt-warn{border:1px solid rgba(245,158,11,.5);background:rgba(245,158,11,.10);border-radius:12px;padding:9px 12px;font-size:11.5px;line-height:1.5;color:var(--ui-text,#101828)}' +
+    '.kpt-note{font-size:10.5px;line-height:1.5;color:var(--ui-muted,#667085)}' +
+    /* kartu di Rekapitulasi (pengguna tanpa menu Kalkulator) + layar penuh */
+    '.kpt-ic{position:relative;overflow:visible!important;background:rgba(14,116,144,.14);color:#0e7490}html.dark .kpt-ic{background:rgba(34,211,238,.14);color:#67e8f9}#kpt-entry:hover{border-color:#0e7490}' +
+    '.kpt-new{position:absolute;top:-7px;right:-12px;z-index:3;background:#e11d48;color:#fff;font-size:8.5px;font-weight:900;letter-spacing:.04em;line-height:1;padding:3px 5px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(225,29,72,.4);pointer-events:none;white-space:nowrap}html.dark .kpt-new{border-color:#1e293b}' +
+    '@media(min-width:640px){#dashboard-rekap-slot.kprk #rekap-content>.grid.kpt-plus{grid-template-columns:repeat(10,minmax(0,1fr))}}' +
+    '#kpt-ov{position:fixed;inset:0;z-index:9990;background:#f8fafc;display:flex;flex-direction:column}html.dark #kpt-ov{background:#0f172a}' +
+    '#kpt-ov .hd{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 12px;border-bottom:1px solid rgba(148,163,184,.25);background:inherit}' +
+    '#kpt-ov .hd button{width:40px;height:40px;border-radius:12px;border:0;background:rgba(148,163,184,.15);color:inherit;display:grid;place-items:center;cursor:pointer}' +
+    '#kpt-ov .hd b{font-size:15px;font-weight:800}' +
+    '#kpt-ov .bd{flex:1;overflow:auto;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 24px);-webkit-overflow-scrolling:touch}' +
+    '#kpt-ov .bd>.calc-sub-item{max-width:760px;margin:0 auto}#kpt-ov #kpt-title{display:none}';
+  function addCss() { if ($('kptax-css')) return; var s = document.createElement('style'); s.id = 'kptax-css'; s.textContent = css; document.head.appendChild(s); }
+
+  var TABS = [['gaji', 'Gaji (PPh 21)'], ['umkm', 'Usaha UMKM'], ['ppn', 'PPN'], ['tahunan', 'Tahunan pribadi']];
+  var tab = 'gaji';
+  var st = { g_gaji: '', g_status: 'TK0', g_thr: '', g_bonus: '', g_iuran: '', u_jenis: 'op', u_mode: 'tahun', u_omzet: '', u_lalu: '',
+    p_harga: '', p_arah: 'tambah', p_jenis: 'umum', t_gaji: '', t_lain: '', t_status: 'TK0', t_iuran: '', t_zakat: '', t_kredit: '' };
+
+  function uang(key, ph) { return '<div style="position:relative"><span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;color:#94a3b8">Rp</span><input id="kpt-' + key + '" type="text" inputmode="numeric" autocomplete="off" data-num class="kpt-in" style="padding-left:36px" value="' + esc(st[key]) + '" placeholder="' + (ph || '0') + '"></div>'; }
+  function pilihStatus(key) { return '<select id="kpt-' + key + '" class="kpt-in">' + STATUS.map(function (s) { return '<option value="' + s[0] + '"' + (st[key] === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select>'; }
+  function fld(label, key, inner, hint, full) { return '<div' + (full ? ' class="full"' : '') + '><label for="kpt-' + key + '">' + label + '</label>' + inner + (hint ? '<div class="kpt-hint">' + hint + '</div>' : '') + '</div>'; }
+  function seg(label, key, opts, hint) { return '<div><div class="kpt-lb">' + label + '</div><div class="kpt-seg" data-seg="' + key + '">' + opts.map(function (o) { return '<button type="button" data-v="' + o[0] + '"' + (st[key] === o[0] ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join('') + '</div>' + (hint ? '<div class="kpt-hint">' + hint + '</div>' : '') + '</div>'; }
+  function kartu(k, v, s, utama) { return '<div class="kpt-card' + (utama ? ' main' : '') + '"><div class="kpt-k">' + k + '</div><div class="kpt-v">' + v + '</div>' + (s ? '<div class="kpt-s">' + s + '</div>' : '') + '</div>'; }
+  function tabel(judul, rows) {
+    return '<div>' + (judul ? '<div class="kpt-th">' + judul + '</div>' : '') + '<div class="kpt-wrap"><table class="kpt-t">' + rows.map(function (r) {
+      return '<tr' + (r[3] ? ' class="' + r[3] + '"' : '') + '><td>' + r[0] + (r[2] ? '<div class="m">' + r[2] + '</div>' : '') + '</td><td class="r">' + r[1] + '</td></tr>';
+    }).join('') + '</table></div></div>';
+  }
+  function kosong(t) { return '<p class="kpt-note" style="font-size:12px">' + t + '</p>'; }
+  function catatan(t) { return '<p class="kpt-note">' + t + '</p>'; }
+  function kurang(n) { return '\u2212 ' + rp(n); }
+  function barisLapis(rinci) { return rinci.map(function (l) { return ['Lapisan tarif ' + pct(l.tarif), rp(l.pajak), pct(l.tarif) + ' \u00d7 ' + rp(l.kena)]; }); }
+
+  /* --- pajak gaji --- */
+  function formGaji() {
+    var buka = st.g_thr || st.g_bonus || st.g_iuran;
+    return '<div class="kpt-f">' +
+      fld('Gaji bruto sebulan', 'g_gaji', uang('g_gaji', 'Contoh: 8.000.000'), 'Gaji pokok ditambah semua tunjangan, sebelum dipotong apa pun.') +
+      fld('Status', 'g_status', pilihStatus('g_status'), 'Tanggungan = anak atau orang tua yang dibiayai penuh, paling banyak 3 orang.') + '</div>' +
+      '<details class="kpt-more"' + (buka ? ' open' : '') + '><summary>Isian tambahan: THR, bonus, iuran pensiun</summary><div class="kpt-f" style="margin-top:10px">' +
+      fld('THR setahun', 'g_thr', uang('g_thr')) + fld('Bonus setahun', 'g_bonus', uang('g_bonus')) +
+      fld('Iuran pensiun / JHT yang dipotong dari gaji, per bulan', 'g_iuran', uang('g_iuran'), 'Misalnya JHT 2% dan Jaminan Pensiun 1% BPJS Ketenagakerjaan.', true) +
+      '</div></details>';
+  }
+  function outGaji() {
+    var gaji = num(st.g_gaji);
+    if (!(gaji > 0)) return kosong('Isi gaji bruto sebulan untuk melihat hasilnya.');
+    var h = hitungGaji({ gaji: gaji, status: st.g_status, thr: num(st.g_thr), bonus: num(st.g_bonus), iuran: num(st.g_iuran) });
+    var html = '<div class="kpt-cards">' +
+      kartu('Pajak gaji per bulan', rp(h.pajakBulan), h.pajakBulan > 0
+        ? 'Tarif ' + pct(h.tarif) + ' \u00d7 ' + rp(gaji) + ' (kategori ' + h.kat + '). Berlaku Januari\u2013November.'
+        : 'Untuk status ini, gaji sampai ' + rp(TER[h.kat][0][0]) + ' sebulan belum dipotong pajak bulanan.', true) +
+      kartu('Gaji diterima per bulan', rp(h.bersih), 'Setelah dipotong pajak' + (h.iuran ? ' dan iuran pensiun/JHT ' + rp(h.iuran / 12) : '') + '.') + '</div>';
+    var rows = [['Bulan biasa (' + h.nBiasa + ' bulan)', rp(h.pajakBulan) + ' / bulan', 'Tarif ' + pct(h.tarif)]];
+    h.ekstra.forEach(function (e) { rows.push(['Bulan ' + e.nama + ' cair', rp(e.pajak), 'Gaji + ' + e.nama + ' = ' + rp(e.bruto) + ' \u00b7 tarif ' + pct(e.tarif)]); });
+    rows.push(['Desember', h.desember < 0 ? 'Dikembalikan ' + rp(-h.desember) : rp(h.desember), 'Pajak setahun dikurangi yang sudah dipotong']);
+    rows.push(['Total pajak setahun', rp(h.pajakTahun), '', 'sum']);
+    html += tabel('Potongan pajak dalam setahun', rows);
+    if (h.desember < 0) html += '<div class="kpt-warn">Potongan Januari\u2013November lebih besar daripada pajak setahun. Kelebihan ' + rp(-h.desember) + ' dikembalikan pemberi kerja bersama gaji Desember.</div>';
+    var d = [['Penghasilan bruto setahun', rp(h.bruto)], ['Biaya jabatan', kurang(h.bj), '5% dari bruto, paling banyak ' + rp(BJ_MAKS)]];
+    if (h.iuran) d.push(['Iuran pensiun / JHT', kurang(h.iuran)]);
+    d.push(['Penghasilan neto', rp(h.neto)], ['PTKP (' + kode(h.status) + ')', kurang(h.ptkp), 'Penghasilan tidak kena pajak'], ['Penghasilan kena pajak', rp(h.pkp), 'Dibulatkan ke bawah ke ribuan']);
+    d = d.concat(barisLapis(h.rinci));
+    d.push(['Pajak setahun', rp(h.pajakTahun), '', 'sum'], ['Sudah dipotong Januari\u2013November', kurang(h.potong)], [h.desember < 0 ? 'Dikembalikan di Desember' : 'Potongan Desember', rp(Math.abs(h.desember)), '', 'sum']);
+    html += '<details class="kpt-more"><summary>Lihat cara hitung bulan Desember</summary><div style="margin-top:10px">' + tabel('', d) + '</div></details>';
+    return html + catatan('Untuk pegawai tetap yang bekerja setahun penuh pada satu pemberi kerja. Gaji bruto sudah termasuk tunjangan dan premi BPJS/asuransi yang dibayarkan perusahaan. Potongan Desember bisa berbeda dari bulan lain karena dihitung ulang dengan tarif setahun. THR dan bonus dianggap cair pada bulan yang berbeda, selain Desember.');
+  }
+
+  /* --- pajak usaha UMKM --- */
+  function formUmkm() {
+    var bulan = st.u_mode === 'bulan';
+    return seg('Bentuk usaha', 'u_jenis', [['op', 'Perorangan'], ['badan', 'Badan usaha']], 'Perorangan = usaha atas nama pribadi. Badan usaha = PT perorangan, koperasi, dan sejenisnya.') +
+      seg('Hitung untuk', 'u_mode', [['tahun', 'Setahun'], ['bulan', 'Bulan ini']]) +
+      '<div class="kpt-f">' + (bulan
+        ? fld('Omzet bulan ini', 'u_omzet', uang('u_omzet', 'Contoh: 80.000.000'), 'Omzet = seluruh penjualan kotor, sebelum dikurangi biaya.') +
+          fld('Total omzet Januari s.d. bulan lalu', 'u_lalu', uang('u_lalu'), st.u_jenis === 'badan' ? 'Untuk mengecek batas omzet Rp4,8 miliar setahun.' : 'Untuk menghitung jatah bebas pajak Rp500 juta setahun.')
+        : fld('Omzet setahun', 'u_omzet', uang('u_omzet', 'Contoh: 750.000.000'), 'Omzet = seluruh penjualan kotor, sebelum dikurangi biaya.', true)) + '</div>';
+  }
+  function outUmkm() {
+    var omzet = num(st.u_omzet), bulan = st.u_mode === 'bulan', badan = st.u_jenis === 'badan';
+    if (!(omzet > 0)) return kosong(bulan ? 'Isi omzet bulan ini untuk melihat hasilnya.' : 'Isi omzet setahun untuk melihat hasilnya.');
+    var h = hitungUmkm({ jenis: st.u_jenis, mode: st.u_mode, omzet: omzet, lalu: num(st.u_lalu) }), s1, k2, v2, s2;
+    if (badan) s1 = pct(UMKM_PCT) + ' \u00d7 ' + rp(omzet) + '. Badan usaha tidak mendapat jatah bebas pajak.';
+    else if (h.pajak > 0) s1 = pct(UMKM_PCT) + ' \u00d7 ' + rp(h.kena) + ', yaitu omzet yang sudah melewati jatah bebas pajak ' + rp(UMKM_BEBAS) + '.';
+    else s1 = (bulan ? 'Total omzet tahun ini' : 'Omzet setahun') + ' belum melewati ' + rp(UMKM_BEBAS) + ', jadi belum ada pajak yang dibayar.';
+    if (badan && bulan) { k2 = 'Total omzet tahun ini'; v2 = rp(h.total); s2 = 'Sudah termasuk bulan ini.'; }
+    else if (badan) { k2 = 'Rata-rata per bulan'; v2 = rp(h.pajak / 12); s2 = 'Pajak disetor tiap bulan sesuai omzet bulan itu.'; }
+    else { k2 = 'Sisa jatah bebas pajak'; v2 = rp(h.sisaBebas); s2 = bulan ? 'Total omzet tahun ini ' + rp(h.total) + '.' : 'Dari jatah ' + rp(UMKM_BEBAS) + ' setahun.'; }
+    var html = '<div class="kpt-cards">' + kartu(bulan ? 'Pajak usaha bulan ini' : 'Pajak usaha setahun', rp(h.pajak), s1, true) + kartu(k2, v2, s2) + '</div>';
+    if (h.lewat) html += '<div class="kpt-warn">Omzet tahun ini sudah melewati ' + rp(UMKM_BATAS) + '. Tarif 0,5% masih dipakai sampai akhir tahun ini, tetapi mulai tahun depan usaha wajib memakai tarif pajak umum dan pembukuan.</div>';
+    return html + catatan((h.pajak > 0 ? 'Setor paling lambat tanggal 15 bulan berikutnya. ' : '') +
+      'Tarif 0,5% berlaku untuk usaha dengan omzet sampai Rp4,8 miliar setahun; jatah bebas pajak Rp500 juta hanya untuk usaha perorangan. Menurut PP 20/2026, usaha perorangan dan PT perorangan boleh memakai tarif ini tanpa batas waktu, koperasi paling lama 4 tahun, sedangkan CV, firma, dan PT biasa yang baru terdaftar tidak lagi boleh. Penghasilan dari jasa profesi (dokter, notaris, konsultan, kreator konten, dan sejenisnya) tidak memakai tarif ini.');
+  }
+
+  /* --- PPN --- */
+  function formPpn() {
+    return '<div class="kpt-f">' + fld('Harga', 'p_harga', uang('p_harga', 'Contoh: 1.000.000'), '', true) + '</div>' +
+      seg('Harga di atas', 'p_arah', [['tambah', 'Belum termasuk PPN'], ['pisah', 'Sudah termasuk PPN']]) +
+      seg('Jenis barang atau jasa', 'p_jenis', [['umum', 'Umum (11%)'], ['mewah', 'Barang mewah (12%)']]);
+  }
+  function outPpn() {
+    var harga = num(st.p_harga);
+    if (!(harga > 0)) return kosong('Isi harga untuk melihat hasilnya.');
+    var h = hitungPpn({ harga: harga, arah: st.p_arah, jenis: st.p_jenis }), pisah = st.p_arah === 'pisah';
+    var html = '<div class="kpt-cards">' + kartu('PPN ' + pct(h.tarif), rp(h.ppn), pct(h.tarif) + ' \u00d7 ' + rp(h.dasar) + '.', true) +
+      (pisah ? kartu('Harga sebelum PPN', rp(h.dasar), rp(harga) + ' \u00f7 ' + String((100 + h.tarif) / 100).replace('.', ',') + '.')
+             : kartu('Harga termasuk PPN', rp(h.total), rp(h.dasar) + ' + ' + rp(h.ppn) + '.')) + '</div>';
+    html += tabel('', [['Harga sebelum PPN', rp(h.dasar)], ['PPN ' + pct(h.tarif), rp(h.ppn)], ['Harga termasuk PPN', rp(h.total), '', 'sum']]);
+    return html + catatan((st.p_jenis === 'mewah'
+      ? 'Tarif 12% penuh dipakai untuk barang yang tergolong mewah (kena PPnBM). PPnBM-nya sendiri dihitung terpisah.'
+      : 'Tarif PPN resmi 12%, tetapi untuk barang dan jasa umum dihitung dari 11/12 harga, sehingga hasilnya sama dengan 11% (PMK 131/2024).') +
+      ' PPN hanya dipungut oleh Pengusaha Kena Pajak (PKP); usaha wajib menjadi PKP bila omzet setahun di atas Rp4,8 miliar. Kebutuhan pokok tertentu, jasa pendidikan, dan jasa kesehatan bebas PPN.');
+  }
+
+  /* --- pajak tahunan pribadi --- */
+  function formTahunan() {
+    var buka = st.t_iuran || st.t_zakat || st.t_kredit;
+    return '<div class="kpt-f">' +
+      fld('Gaji bruto setahun', 't_gaji', uang('t_gaji', 'Contoh: 120.000.000'), 'Gaji, tunjangan, THR, dan bonus. Kosongkan bila bukan karyawan.') +
+      fld('Penghasilan bersih lain setahun', 't_lain', uang('t_lain'), 'Laba usaha atau kerja lepas yang belum kena pajak final.') +
+      fld('Status', 't_status', pilihStatus('t_status'), 'Status pada 1 Januari tahun pajak. Tanggungan paling banyak 3 orang.', true) + '</div>' +
+      '<details class="kpt-more"' + (buka ? ' open' : '') + '><summary>Isian tambahan: iuran pensiun, zakat, pajak yang sudah dipotong</summary><div class="kpt-f" style="margin-top:10px">' +
+      fld('Iuran pensiun / JHT setahun', 't_iuran', uang('t_iuran'), 'Yang dipotong dari gaji.') +
+      fld('Zakat lewat lembaga resmi, setahun', 't_zakat', uang('t_zakat'), 'Zakat ke BAZNAS atau LAZ resmi boleh menjadi pengurang.') +
+      fld('Pajak yang sudah dipotong atau dibayar', 't_kredit', uang('t_kredit'), 'Lihat bukti potong dari pemberi kerja atau bukti setor angsuran.', true) +
+      '</div></details>';
+  }
+  function outTahunan() {
+    var gaji = num(st.t_gaji), lain = num(st.t_lain), iuran = num(st.t_iuran), zakat = num(st.t_zakat), kredit = num(st.t_kredit);
+    if (!(gaji > 0 || lain > 0)) return kosong('Isi gaji setahun atau penghasilan bersih lain untuk melihat hasilnya.');
+    var h = hitungTahunan({ gaji: gaji, lain: lain, status: st.t_status, iuran: iuran, zakat: zakat, kredit: kredit }), k2, v2, s2;
+    if (!(kredit > 0)) { k2 = 'Rata-rata per bulan'; v2 = rp(h.pajak / 12); s2 = 'Isi \u201cpajak yang sudah dipotong\u201d untuk melihat kurang atau lebih bayar.'; }
+    else if (h.selisih > 0) { k2 = 'Kurang bayar'; v2 = rp(h.selisih); s2 = 'Dilunasi sebelum lapor SPT Tahunan (batas 31 Maret).'; }
+    else if (h.selisih < 0) { k2 = 'Lebih bayar'; v2 = rp(-h.selisih); s2 = 'Pajak yang sudah dipotong lebih besar daripada pajak setahun.'; }
+    else { k2 = 'Nihil'; v2 = rp(0); s2 = 'Pajak yang sudah dipotong pas dengan pajak setahun.'; }
+    var html = '<div class="kpt-cards">' + kartu('Perkiraan pajak setahun', rp(h.pajak), h.pkp > 0
+      ? 'Dihitung dari penghasilan kena pajak ' + rp(h.pkp) + '.'
+      : 'Penghasilan neto belum melewati PTKP ' + rp(h.ptkp) + ', jadi tidak ada pajak.', true) + kartu(k2, v2, s2) + '</div>';
+    var d = [];
+    if (gaji > 0) { d.push(['Gaji bruto setahun', rp(gaji)], ['Biaya jabatan', kurang(h.bj), '5% dari gaji bruto, paling banyak ' + rp(BJ_MAKS)]); if (iuran > 0) d.push(['Iuran pensiun / JHT', kurang(iuran)]); }
+    if (lain > 0) d.push(['Penghasilan bersih lain', rp(lain)]);
+    if (zakat > 0) d.push(['Zakat lewat lembaga resmi', kurang(zakat)]);
+    d.push(['Penghasilan neto', rp(h.neto)], ['PTKP (' + kode(h.status) + ')', kurang(h.ptkp), 'Penghasilan tidak kena pajak'], ['Penghasilan kena pajak', rp(h.pkp), 'Dibulatkan ke bawah ke ribuan']);
+    d = d.concat(barisLapis(h.rinci));
+    d.push(['Pajak setahun', rp(h.pajak), '', 'sum']);
+    if (kredit > 0) d.push(['Sudah dipotong atau dibayar', kurang(kredit)], [h.selisih < 0 ? 'Lebih bayar' : 'Kurang bayar', rp(Math.abs(h.selisih)), '', 'sum']);
+    html += tabel('Cara hitung', d);
+    return html + catatan('Perkiraan untuk SPT Tahunan orang pribadi. Jangan masukkan penghasilan yang sudah kena pajak final, misalnya omzet usaha yang memakai tarif 0,5% atau bunga deposito.');
+  }
+
+  var FORM = { gaji: formGaji, umkm: formUmkm, ppn: formPpn, tahunan: formTahunan };
+  var OUT = { gaji: outGaji, umkm: outUmkm, ppn: outPpn, tahunan: outTahunan };
+
+  function build() {
+    var menu = document.querySelector('#calc-menu-grid .grid'), anyPanel = $('calc-sub-currency');
+    if (!menu || !anyPanel) return false;
+    if (!$('kptax-menu')) {
+      var b = document.createElement('button');
+      b.id = 'kptax-menu'; b.type = 'button';
+      b.className = 'p-5 bg-white dark:bg-slate-800 border border-outline-variant rounded-2xl shadow-sm hover:border-primary transition-all text-left flex items-start gap-4 group';
+      b.innerHTML = '<div class="p-3 rounded-xl group-hover:scale-110 transition-transform" style="background:rgba(14,116,144,.15);color:#0e7490"><span class="material-symbols-outlined text-2xl">percent</span></div>' +
+        '<div><h3 class="font-bold text-sm text-on-surface group-hover:text-primary">Hitung Pajak</h3><p class="text-[11px] text-gray-500 mt-1">Pajak gaji karyawan (PPh 21), pajak usaha UMKM 0,5%, PPN, dan perkiraan pajak tahunan pribadi.</p></div>';
+      b.onclick = function () { try { openCalcSub('calc-sub-pajak'); } catch (e) {} render(); };
+      var g = $('kpgold-menu');
+      menu.insertBefore(b, g ? g.nextSibling : (menu.children[1] || null));
+    }
+    if (!$('calc-sub-pajak')) {
+      var p = document.createElement('div');
+      p.id = 'calc-sub-pajak';
+      p.className = 'calc-sub-item hidden bg-white dark:bg-slate-800 border border-outline-variant rounded-2xl p-5 sm:p-6 space-y-4 shadow-sm';
+      anyPanel.parentNode.insertBefore(p, anyPanel);
+    }
+    return true;
+  }
+  function render() {
+    addCss();
+    var p = $('calc-sub-pajak'); if (!p) return;
+    if (!p.getAttribute('data-ready')) {
+      p.setAttribute('data-ready', '1');
+      p.innerHTML = '<h3 id="kpt-title" class="font-bold text-base flex items-center gap-2" style="color:var(--kpt-tx)"><span class="material-symbols-outlined">percent</span> Hitung Pajak</h3>' +
+        '<div class="kpt-tabs" id="kpt-tabs">' + TABS.map(function (t) { return '<button type="button" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' +
+        '<div id="kpt-form" class="space-y-3"></div><div id="kpt-out" class="space-y-3"></div>' +
+        '<p class="kpt-note">Hasil di atas adalah perkiraan menurut aturan yang berlaku per ' + PER + ': tarif efektif PPh 21 (PP 58/2023), PTKP (PMK 101/2016), tarif Pasal 17 UU HPP, PPh Final UMKM (PP 55/2022 jo. PP 20/2026), dan PPN (PMK 131/2024). Bukan pengganti hitungan resmi. Untuk kepastian, hubungi Kring Pajak 1500200 atau konsultan pajak.</p>';
+      $('kpt-tabs').addEventListener('click', function (e) { var b = e.target.closest('button[data-t]'); if (!b) return; tab = b.getAttribute('data-t'); paint(); });
+      p.addEventListener('input', onInput); p.addEventListener('change', onInput); p.addEventListener('click', onSeg);
+    }
+    paint();
+  }
+  function paint() {
+    Array.prototype.forEach.call(document.querySelectorAll('#kpt-tabs button'), function (b) { b.classList.toggle('on', b.getAttribute('data-t') === tab); });
+    var f = $('kpt-form'); if (!f) return;
+    f.innerHTML = FORM[tab]();
+    hasil();
+  }
+  function hasil() { var o = $('kpt-out'); if (o) o.innerHTML = OUT[tab](); }
+  function onInput(e) {
+    var t = e.target, id = t && t.id; if (!id || id.indexOf('kpt-') !== 0) return;
+    var key = id.slice(4); if (!Object.prototype.hasOwnProperty.call(st, key)) return;
+    st[key] = t.value; hasil();
+  }
+  function onSeg(e) {
+    var b = e.target.closest && e.target.closest('.kpt-seg button'); if (!b) return;
+    var key = b.parentNode.getAttribute('data-seg'); if (!Object.prototype.hasOwnProperty.call(st, key)) return;
+    st[key] = b.getAttribute('data-v'); paint();
+  }
+
+  /* ---------- untuk pengguna tanpa menu Kalkulator: kartu di Rekapitulasi, dibuka layar penuh ---------- */
+  var rumah = null;
+  function onEsc(e) { if (e.key === 'Escape' && $('kpt-ov')) tutup(); }
+  function tutup() {
+    var ov = $('kpt-ov'), p = $('calc-sub-pajak');
+    var jd = $('kpt-title'); if (jd) jd.hidden = false;
+    if (ov && p && rumah) {
+      if (rumah.hidden) p.classList.add('hidden');
+      if (rumah.next && rumah.next.parentNode === rumah.parent) rumah.parent.insertBefore(p, rumah.next); else rumah.parent.appendChild(p);
+    }
+    rumah = null;
+    if (ov) ov.remove();
+    document.removeEventListener('keydown', onEsc);
+  }
+  function bukaLayar() {
+    addCss(); if (!build()) return;
+    tutup();
+    var p = $('calc-sub-pajak');
+    rumah = { parent: p.parentNode, next: p.nextSibling, hidden: p.classList.contains('hidden') };
+    var ov = document.createElement('div'); ov.id = 'kpt-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'Hitung Pajak');
+    ov.innerHTML = '<div class="hd"><button type="button" aria-label="Kembali" onclick="kpTaxClose()"><span class="material-symbols-outlined">arrow_back</span></button><b>Hitung Pajak</b></div><div class="bd"></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('.bd').appendChild(p);
+    p.classList.remove('hidden');
+    render();
+    var jd = $('kpt-title'); if (jd) jd.hidden = true;
+    document.addEventListener('keydown', onEsc);
+  }
+  function kalkulatorTampil() { var n = $('nav-calc') || $('dnav-calc'); return !!n && n.style.display !== 'none'; }
+  function kartuRekap() {
+    var c = document.createElement('div'); c.id = 'kpt-entry'; c.setAttribute('role', 'button'); c.tabIndex = 0; c.title = 'Hitung Pajak';
+    c.className = 'bg-white dark:bg-slate-800 border border-outline-variant rounded-2xl p-4 shadow-sm hover:shadow-md transition-all text-left flex flex-col justify-between group cursor-pointer active:scale-95';
+    /* warna ikon mengikuti ikon Rekapitulasi lain (kelas kpclr-ico); tanda BARU sampai akhir Januari 2027 */
+    var baru = Date.now() < Date.parse('2027-02-01T00:00:00+08:00');
+    c.innerHTML = '<div class="flex justify-between items-start"><div class="kpt-ic kpclr-ico w-10 h-10 rounded-xl flex items-center justify-center group-hover:scale-110 transition-transform" style="--k1:rgb(13,107,132);--k2:rgb(86,158,177);--ks:rgba(14,116,144,.3)"><span class="material-symbols-outlined text-2xl">percent</span>' + (baru ? '<span class="kpt-new">BARU</span>' : '') + '</div>' +
+      '<span class="material-symbols-outlined text-gray-300 dark:text-slate-600 group-hover:translate-x-0.5 transition-all text-lg">arrow_forward</span></div>' +
+      '<div class="mt-3"><h4 class="font-bold text-xs sm:text-sm text-on-surface transition-colors leading-tight">Hitung Pajak</h4><p class="text-[10px] text-gray-400 mt-0.5">Gaji, usaha, PPN &amp; tahunan</p></div>';
+    c.onclick = bukaLayar;
+    c.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bukaLayar(); } };
+    return c;
+  }
+  function sync() {
+    var grid = document.querySelector('#rekap-content > .grid'); if (!grid) return;
+    var c = $('kpt-entry'), perlu = !kalkulatorTampil();
+    if (perlu && !c) { addCss(); grid.appendChild(kartuRekap()); }
+    else if (!perlu && c) c.remove();
+    grid.classList.toggle('kpt-plus', perlu);
+  }
+  var diamati = false;
+  function amati() {
+    if (diamati || !window.MutationObserver) return;
+    var els = [$('nav-calc'), $('dnav-calc')].filter(Boolean); if (!els.length) return;
+    diamati = true;
+    var mo = new MutationObserver(function () { try { sync(); } catch (e) {} });
+    els.forEach(function (el) { mo.observe(el, { attributes: true, attributeFilter: ['style'] }); });
+  }
+  function mulai() { try { amati(); sync(); } catch (e) {} }
+
+  window.kpTaxOpen = bukaLayar;
+  window.kpTaxClose = tutup;
+  window.kpTax = { ter: ter, gaji: hitungGaji, umkm: hitungUmkm, ppn: hitungPpn, tahunan: hitungTahunan, tabel: TER, status: STATUS };
+  function init() { addCss(); build(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { init(); setTimeout(mulai, 1200); }); else { init(); setTimeout(mulai, 1200); }
+  window.addEventListener('load', init);
+  setTimeout(mulai, 3000);
+})();
+  </script>
+  <script>
 /* Nilai aset emas (Rekapitulasi Aset & Emas) mengikuti harga buyback terbaru dari Galeri 24 */
 (function () {
   if (window.__kpgoldval) return;
@@ -2648,6 +3042,7 @@
     guide: { l: 'Buka panduan lengkap', i: 'menu_book', run: function () { window.open('https://keuanganku.pro/poster-panduan-penggunaan.html', '_blank', 'noopener'); } },
     install: { l: 'Cara pasang di layar utama', i: 'install_mobile', run: function () { answer('instal'); } },
     upgrade: { l: 'Naik paket', i: 'upgrade', run: function () { openUpgrade(); } },
+    pajak: { l: 'Buka Hitung Pajak', i: 'percent', run: function () { close(); try { kpTaxOpen(); } catch (e) {} } },
     report: { l: 'Laporkan ke tim', i: 'support_agent', run: function () { openReport(); } },
     check: { l: 'Cek akun saya', i: 'health_and_safety', run: function () { showDiag(); } }
   };
@@ -2837,6 +3232,10 @@
       k: 'emas|perak|logam mulia|antam|galeri 24|harga emas|buyback|aset|investasi emas',
       a: '<ul><li>Catat emas/perak di <b>Rekapitulasi › Aset & Emas</b> (jumlah gram, harga saat dibeli, tanggal).</li><li>Nilainya mengikuti <b>harga jual kembali (buyback) terbaru</b> otomatis, lengkap dengan untung/ruginya.</li><li>Untuk perhiasan, nilai bisa diisi manual.</li></ul>',
       act: [] },
+    { id: 'pajak', c: 'fitur', t: 'Hitung pajak (gaji, usaha, PPN)',
+      k: 'pajak|pph|pph 21|ppn|ptkp|spt|pajak gaji|pajak usaha|pajak umkm|hitung pajak|potongan gaji',
+      a: '<p><b>Hitung Pajak</b> menghitung pajak gaji karyawan (PPh 21), pajak usaha UMKM 0,5%, PPN, dan perkiraan pajak tahunan pribadi. Isi angkanya, hasil langsung muncul.</p><p>Hasilnya perkiraan menurut aturan yang berlaku, bukan pengganti hitungan resmi.</p>',
+      act: ['pajak'] },
     { id: 'laporan', c: 'fitur', t: 'Laporan arus kas',
       k: 'laporan|arus kas|cashflow|grafik|rekap bulanan|analisis|pemasukan bulan|pengeluaran bulan',
       a: '<p>Buka <b>Rekapitulasi › Arus Kas</b>, pilih bulan untuk melihat total pemasukan, pengeluaran, tagihan, sisa uang, dan grafik per kategori.</p>',
@@ -7980,14 +8379,18 @@
 (function () {
   'use strict';
   var NEWS = {
-    id: 'upd-2026-12-emas',
+    id: 'upd-2027-01-pajak',
     title: 'Update Gratis',
     sub: 'Fitur baru sudah bisa dipakai',
+    icon: 'percent',
     items: [
-      ['diamond', 'Simulasi Beli Emas & Perak', 'Harga emas terbaru semua merek dari Galeri 24. Buka di Rekapitulasi → Aset & Emas.'],
-      ['palette', 'Kartu rekening berwarna', 'Tampilan beranda dan rekapitulasi kini lebih berwarna.'],
-      ['account_balance', 'Warna kartu sesuai bank', 'Pilih warna BCA, BRI, BSI, Mandiri, GoPay, dll. di Setup Database.']
-    ]
+      ['percent', 'Hitung Pajak', 'Hitung pajak gaji karyawan (PPh 21), pajak usaha UMKM 0,5%, PPN, dan perkiraan pajak tahunan pribadi.'],
+      ['touch_app', 'Cara membukanya', function () {
+        var n = document.getElementById('nav-calc') || document.getElementById('dnav-calc');
+        return (n && n.style.display !== 'none') ? 'Buka menu Kalkulator, lalu pilih Hitung Pajak.' : 'Ketuk kartu Hitung Pajak di bagian Rekapitulasi pada Beranda.';
+      }]
+    ],
+    cta: ['Coba Hitung Pajak', function () { try { kpTaxOpen(); } catch (e) {} }]
   };
   var KEY = 'KP_NEWS_SEEN';
   function $(id) { return document.getElementById(id); }
@@ -8017,7 +8420,8 @@
       'html.dark #kpnews li .ic{background:rgba(217,119,6,.2);color:#fbbf24}',
       '#kpnews li .ic .material-symbols-outlined{font-size:20px}',
       '#kpnews li b{display:block;font-size:13.5px;font-weight:800;color:#0f172a}html.dark #kpnews li b{color:#f1f5f9}',
-      '#kpnews li small{display:block;font-size:12px;line-height:1.45;color:#64748b;margin-top:1px}'
+      '#kpnews li small{display:block;font-size:12px;line-height:1.45;color:#64748b;margin-top:1px}',
+      '#kpnews .go{display:block;width:calc(100% - 36px);margin:0 18px 18px;padding:12px;border:0;border-radius:14px;background:#d97706;color:#fff;font-size:14px;font-weight:800;cursor:pointer}'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -8029,11 +8433,14 @@
     var o = document.createElement('div'); o.id = 'kpnews-ov';
     o.innerHTML = '<div id="kpnews" role="dialog" aria-label="' + NEWS.title + '">' +
       '<div class="hero"><button type="button" class="x" aria-label="Tutup"><span class="material-symbols-outlined">close</span></button>' +
-      '<div class="gem"><span class="material-symbols-outlined">diamond</span></div><span class="pill">BARU</span>' +
+      '<div class="gem"><span class="material-symbols-outlined">' + (NEWS.icon || 'diamond') + '</span></div><span class="pill">BARU</span>' +
       '<h2>' + NEWS.title + '</h2><p>' + NEWS.sub + '</p></div>' +
-      '<ul>' + NEWS.items.map(function (i) { return '<li><span class="ic"><span class="material-symbols-outlined">' + i[0] + '</span></span><div><b>' + i[1] + '</b><small>' + i[2] + '</small></div></li>'; }).join('') + '</ul></div>';
+      '<ul>' + NEWS.items.map(function (i) { return '<li><span class="ic"><span class="material-symbols-outlined">' + i[0] + '</span></span><div><b>' + i[1] + '</b><small>' + (typeof i[2] === 'function' ? i[2]() : i[2]) + '</small></div></li>'; }).join('') + '</ul>' +
+      (NEWS.cta ? '<button type="button" class="go">' + NEWS.cta[0] + '</button>' : '') + '</div>';
     document.body.appendChild(o);
     o.querySelector('.x').onclick = close;
+    var go = o.querySelector('.go');
+    if (go) go.onclick = function () { close(); try { NEWS.cta[1](); } catch (e) {} };
     document.addEventListener('keydown', key);
   }
   /* Tampilkan setelah aplikasi siap dan layar kunci/PIN sudah tidak menutupi */
@@ -9794,7 +10201,6 @@
   else document.addEventListener('DOMContentLoaded', start);
 })();
   </script>
-  <meta charset="utf-8"/>
   <script>
     (function() {
       var savedTheme = localStorage.getItem('keuanganku_theme');
