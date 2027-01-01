@@ -3180,8 +3180,8 @@
       a: '<p><b>Rekapitulasi</b> sekarang punya menu sendiri (dulu di bagian bawah Beranda). Isinya: Monthly Budgeting, Invest/Savings, Sinking Fund, Financial Goals, Piutang, Utang & Cicilan, Aset & Emas, Tren Pengeluaran, Laporan Arus Kas, dan Rekap Tahunan. Ketuk kartunya untuk melihat rincian.</p>',
       act: ['rekap'] },
     { id: 'tahunan', c: 'fitur', t: 'Rekap tahunan',
-      k: 'rekap tahunan|rekap setahun|setahun|tahun lalu|laporan tahunan|rekap 2026|akhir tahun|kaleidoskop|total setahun|pengeluaran setahun|pemasukan setahun',
-      a: '<p>Buka <b>Rekapitulasi › Rekap Tahunan</b>, lalu pilih tahunnya. Isinya: total pemasukan, pengeluaran, tagihan & cicilan, sisa uang, grafik per bulan, kategori terbesar, dan catatan seperti bulan paling boros.</p><p>Di <b>Laporan Arus Kas</b> dan <b>Tren Pengeluaran</b> juga ada pilihan tahun.</p>',
+      k: 'rekap tahunan|rekap setahun|setahun|tahun lalu|laporan tahunan|rekap 2026|akhir tahun|kaleidoskop|total setahun|pengeluaran setahun|pemasukan setahun|kecualikan rekening|bukan uang pribadi|rekening kantor|rekening usaha tidak dihitung',
+      a: '<p>Buka <b>Rekapitulasi › Rekap Tahunan</b>, lalu pilih tahunnya. Isinya: total pemasukan, pengeluaran, tagihan & cicilan, sisa uang, grafik per bulan, kategori terbesar, dan catatan seperti bulan paling boros.</p><p>Punya rekening yang bukan uang pribadi (misalnya kas kantor atau dana titipan)? Ketuk tombol <b>Rekening</b> di samping pilihan tahun, lalu hilangkan centangnya. Rekening itu dan transaksinya tidak ikut dihitung.</p><p>Di <b>Laporan Arus Kas</b> dan <b>Tren Pengeluaran</b> juga ada pilihan tahun.</p>',
       act: ['tahunan'] },
     { id: 'kalkulator', c: 'fitur', t: 'Menu Kalkulator',
       k: 'kalkulator|menu kalkulator|alat hitung|pembagi anggaran|bagi anggaran|bagi gaji|konversi mata uang|kurs|mata uang asing|simulasi emas|simulasi beli emas',
@@ -8376,14 +8376,32 @@
   }
   /* Arti angka sama dengan Laporan Arus Kas bulanan:
      pemasukan = Income, pengeluaran = Spending, tagihan & cicilan = Bayar Cicilan / Utang,
-     sisa uang = pemasukan - (pengeluaran + tagihan & cicilan). Transfer, utang baru, dan piutang tidak dihitung. */
-  function hitung(list, th) {
-    var r = { th: th, n: 0, masuk: 0, belanja: 0, tagihan: 0, keluar: 0, sisa: 0, tabung: 0, bulan: [], katBelanja: [], katMasuk: [], terbesar: null, boros: -1, hemat: -1, bulanKeluar: 0, rataKeluar: 0 };
+     sisa uang = pemasukan - (pengeluaran + tagihan & cicilan). Transfer, utang baru, dan piutang tidak dihitung.
+     kecuali = nama rekening yang bukan uang pribadi: semua transaksi di rekening itu dilewati. */
+  var NA = '- not applicable -';
+  function rekAda(x) { return !!x && x !== NA; }
+  /* Rekening tempat uang transaksi itu berada: pemasukan -> rekening tujuan, selain itu -> rekening asal */
+  function rekTx(tx) {
+    if (!tx) return '';
+    var a = tx.cashflow === 'Income' ? tx.keAcc : tx.dariAcc;
+    return rekAda(a) ? String(a) : (rekAda(tx.depositAcc) ? String(tx.depositAcc) : '');
+  }
+  function hitung(list, th, kecuali) {
+    var lewat = Object.create(null); (kecuali || []).forEach(function (nm) { lewat[String(nm)] = 1; });
+    var r = { th: th, n: 0, masuk: 0, belanja: 0, tagihan: 0, keluar: 0, sisa: 0, tabung: 0, bulan: [], katBelanja: [], katMasuk: [], terbesar: null, boros: -1, hemat: -1, bulanKeluar: 0, rataKeluar: 0, dilewati: 0, rekDilewati: [], dariLuar: 0, keLuar: 0 };
     for (var i = 0; i < 12; i++) r.bulan.push({ masuk: 0, belanja: 0, tagihan: 0, keluar: 0, sisa: 0, n: 0 });
-    var kb = {}, km = {};
+    var kb = Object.create(null), km = Object.create(null), rl = Object.create(null);
     (list || []).forEach(function (tx) {
       var k = ym(tx); if (!k || k[0] !== th) return;
-      var a = nilai(tx), b = r.bulan[k[1]], cf = tx.cashflow, c;
+      var a = nilai(tx), cf = tx.cashflow, c, rek = rekTx(tx);
+      /* uang yang pindah antara rekening pribadi dan rekening yang dikecualikan: dicatat sebagai keterangan saja */
+      if (cf === 'Transfer') {
+        var dr = lewat[tx.dariAcc] === 1, ke = lewat[tx.keAcc] === 1;
+        if (dr && !ke && rekAda(tx.keAcc)) r.dariLuar += a;
+        if (ke && !dr && rekAda(tx.dariAcc)) r.keLuar += a;
+      }
+      if (rek && lewat[rek] === 1) { r.dilewati++; rl[rek] = (rl[rek] || 0) + 1; return; }
+      var b = r.bulan[k[1]];
       r.n++; b.n++;
       if (cf === 'Income') { r.masuk += a; b.masuk += a; c = kat(tx); km[c] = (km[c] || 0) + a; }
       else if (cf === 'Spending') {
@@ -8405,7 +8423,7 @@
     if (r.bulanKeluar < 2 || r.hemat === r.boros) r.hemat = -1;
     r.rataKeluar = r.bulanKeluar ? r.keluar / r.bulanKeluar : 0;
     function urut(o) { return Object.keys(o).map(function (k) { return [k, o[k]]; }).filter(function (p) { return p[1] > 0; }).sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); }); }
-    r.katBelanja = urut(kb); r.katMasuk = urut(km);
+    r.katBelanja = urut(kb); r.katMasuk = urut(km); r.rekDilewati = urut(rl);
     return r;
   }
   /* Naik/turun dibanding tahun sebelumnya, dalam persen bulat. null bila tahun sebelumnya kosong. */
@@ -8433,7 +8451,7 @@
     var sisa = pasangan.slice(top), jml = sisa.reduce(function (s, p) { return s + p[1]; }, 0);
     return pasangan.slice(0, top).concat([['Lainnya (' + sisa.length + ' kategori)', jml]]);
   }
-  window.kpYear = { ym: ym, tahunAda: tahunAda, tahunAwal: tahunAwal, hitung: hitung, banding: banding, sumbu: sumbu, ringkas: ringkas, teratas: teratas };
+  window.kpYear = { ym: ym, rekTx: rekTx, tahunAda: tahunAda, tahunAwal: tahunAwal, hitung: hitung, banding: banding, sumbu: sumbu, ringkas: ringkas, teratas: teratas };
 
   /* ================= tampilan ================= */
   var pilih = null, manual = false; /* manual = pengguna sudah memilih tahunnya sendiri */
@@ -8457,6 +8475,8 @@
       R + '.kpy-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid var(--kpy-line);padding-bottom:12px}',
       R + '.kpy-top label{font-size:12px;font-weight:700;text-transform:uppercase;color:var(--kpy-mut)}',
       R + '.kpy-top .cnt{margin-left:auto;font-size:11px;color:var(--kpy-mut)}',
+      /* layar sempit: tulisan "Tahun" disembunyikan (tetap terbaca pembaca layar) supaya pilihan tahun, rekening, dan jumlah transaksi muat sebaris */
+      '@media(max-width:420px){' + R + '.kpy-top label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}',
       R + '.kpy-kpi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}',
       '@media(min-width:768px){' + R + '.kpy-kpi{grid-template-columns:repeat(4,minmax(0,1fr))}}',
       R + '.kpy-kpi .k{border:1px solid var(--kpy-line);border-radius:14px;padding:10px 12px;min-width:0}',
@@ -8513,7 +8533,12 @@
       R + '.kpy-note .material-symbols-outlined{font-size:18px;color:var(--kpy-mut);flex:none;margin-top:1px}',
       R + '.kpy-note small{color:var(--kpy-mut);font-size:11px}',
       R + '.kpy-empty{text-align:center;padding:36px 12px;font-size:12.5px;color:var(--kpy-mut)}',
-      R + '.kpy-empty .material-symbols-outlined{font-size:36px;display:block;margin:0 auto 8px}'
+      R + '.kpy-empty .material-symbols-outlined{font-size:36px;display:block;margin:0 auto 8px}',
+      R + '.kpy-info{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:11.5px;line-height:1.5;color:var(--kpy-mut)}',
+      R + '.kpy-info b{color:var(--kpy-tx);font-weight:700}',
+      R + '.kpy-info .material-symbols-outlined{font-size:16px;flex:none;margin-top:1px}',
+      R + '.kpy-link{border:0;background:none;padding:0;font:inherit;font-weight:700;color:#2563eb;cursor:pointer;text-decoration:underline}',
+      'html.dark ' + R + '.kpy-link{color:#60a5fa}'
     ].join('\n');
     document.head.appendChild(s);
   }
@@ -8599,8 +8624,34 @@
     if (r.katBelanja.length && r.belanja > 0) add('category', 'Kategori pengeluaran terbesar: <b>' + esc(r.katBelanja[0][0]) + '</b>, ' + Math.round(r.katBelanja[0][1] / r.belanja * 100) + '% dari pengeluaran.');
     if (r.terbesar) add('receipt_long', 'Pengeluaran terbesar sekali bayar: <b>' + esc(r.terbesar.name || r.terbesar.category) + '</b>, ' + rp(r.terbesar.amount) + (tgl(r.terbesar.rawDate) ? ' <small>(' + tgl(r.terbesar.rawDate) + ')</small>' : '') + '.');
     if (r.tabung > 0) add('account_balance', 'Disetor ke tabungan, investasi, dan target impian: <b>' + rp(r.tabung) + '</b>.');
+    if (r.dariLuar > 0) add('call_received', 'Transfer dari rekening yang dikecualikan ke rekening pribadi: <b>' + rp(r.dariLuar) + '</b> <small>(tidak dihitung sebagai pemasukan)</small>.');
+    if (r.keLuar > 0) add('call_made', 'Transfer dari rekening pribadi ke rekening yang dikecualikan: <b>' + rp(r.keLuar) + '</b> <small>(tidak dihitung sebagai pengeluaran)</small>.');
     return li.length ? '<div class="kpy-card"><div class="kpy-hd"><b>Catatan tahun ' + r.th + '</b></div><ul class="kpy-note">' + li.join('') + '</ul></div>' : '';
   }
+
+  /* Rekening yang ditandai "bukan uang pribadi". Daftarnya satu, dipakai juga oleh Ketahanan Kas & Zakat. */
+  function kecuali() { try { return (globalData && Array.isArray(globalData.runwayExcludedAccounts)) ? globalData.runwayExcludedAccounts.slice() : []; } catch (e) { return []; } }
+  var UBAH = '<button type="button" class="kpy-link" onclick="kpYearAccounts()">Ubah</button>';
+  function tombolRek(kec) {
+    var lb = $('yearly-acc-label'), bt = $('yearly-acc-btn'); if (!lb) return;
+    var ada = []; try { ada = globalData.accounts || []; } catch (e) {}
+    var n = kec.filter(function (k) { return ada.indexOf(k) >= 0; }).length || kec.length;
+    lb.textContent = n ? 'Tanpa ' + n + ' rekening' : 'Semua rekening';
+    if (bt) bt.setAttribute('aria-label', n ? 'Rekening yang dihitung: ' + n + ' rekening dikecualikan. Ketuk untuk mengubah.' : 'Rekening yang dihitung: semua rekening. Ketuk untuk mengubah.');
+  }
+  function infoRek(r) {
+    if (!r.dilewati) return '';
+    var nm = r.rekDilewati.map(function (p) { return p[0]; }), tampil = nm.slice(0, 2).map(function (x) { return '<b>' + esc(x) + '</b>'; }).join(', ');
+    if (nm.length > 2) tampil += ', dan ' + (nm.length - 2) + ' lainnya';
+    return '<p class="kpy-info"><span class="material-symbols-outlined" aria-hidden="true">filter_alt</span><span>Tidak menghitung rekening ' + tampil + ' (' + r.dilewati.toLocaleString('id-ID') + ' transaksi) karena bukan uang pribadi. ' + UBAH + '</span></p>';
+  }
+  /* buka daftar rekening; keterangan fitur khusus pemilik disembunyikan untuk pengguna lain */
+  window.kpYearAccounts = function () {
+    var note = $('runway-modal-owner-note'), pemilik = false;
+    try { pemilik = typeof isOwnerDevice === 'function' && !!isOwnerDevice(); } catch (e) {}
+    if (note) note.style.display = pemilik ? '' : 'none';
+    try { openRunwayAccountsModal(); } catch (e) { console.warn('kpYearAccounts:', e); }
+  };
 
   function render() {
     addCss();
@@ -8609,15 +8660,18 @@
     if (pilih == null) pilih = tahunAwal(list, d.getFullYear(), d.getMonth());
     var sel = $('yearly-year-select');
     if (sel && parseInt(sel.value, 10)) pilih = parseInt(sel.value, 10);
-    var r = hitung(list, pilih), lalu = hitung(list, pilih - 1);
+    var kec = kecuali(), r = hitung(list, pilih, kec), lalu = hitung(list, pilih - 1, kec);
+    tombolRek(kec);
     var berjalan = pilih >= d.getFullYear(); /* tahun yang belum selesai */
     var cnt = $('yearly-count'); if (cnt) cnt.textContent = r.n ? r.n.toLocaleString('id-ID') + ' transaksi' + (berjalan ? ' \u00b7 tahun berjalan' : '') : '';
     if (!r.n) {
-      body.innerHTML = '<div class="kpy-empty"><span class="material-symbols-outlined" aria-hidden="true">event_busy</span>Belum ada transaksi pada tahun ' + pilih + '.' + (list.length ? '<br>Pilih tahun lain di atas.' : '') + '</div>';
+      body.innerHTML = '<div class="kpy-empty"><span class="material-symbols-outlined" aria-hidden="true">event_busy</span>Belum ada transaksi pada tahun ' + pilih + '.' +
+        (r.dilewati ? '<br>' + r.dilewati.toLocaleString('id-ID') + ' transaksi dari rekening yang dikecualikan tidak dihitung. ' + UBAH : (list.length ? '<br>Pilih tahun lain di atas.' : '')) + '</div>';
       return;
     }
     var ada = lalu.n > 0 && !berjalan, thL = pilih - 1;
     body.innerHTML =
+      infoRek(r) +
       '<div class="kpy-kpi">' +
         kpi('Pemasukan', '--kpy-in', rp(r.masuk), ada ? teksBanding(banding(r.masuk, lalu.masuk), thL) : '') +
         kpi('Pengeluaran', '--kpy-out', rp(r.belanja), ada ? teksBanding(banding(r.belanja, lalu.belanja), thL) : '') +
@@ -8666,6 +8720,13 @@
     sec.addEventListener('focusin', function (e) { var b = dari(e); if (b) tip(b); });
     sec.addEventListener('focusout', function (e) { if (dari(e)) tip(null); });
     sec.addEventListener('click', function (e) { var b = dari(e); tip(b || null); });
+    /* daftar rekening diubah (dari jendela pilihan rekening atau dari Setup) -> hitung ulang bila rekap sedang terbuka.
+       Ditangkap lebih dulu (capture) karena daftarnya langsung digambar ulang oleh aplikasi. */
+    document.addEventListener('change', function (e) {
+      var el = e.target;
+      if (!el || !el.closest || !el.closest('#runway-modal-account-list, #setup-runway-account-checkboxes')) return;
+      setTimeout(function () { if (!sec.classList.contains('hidden')) render(); }, 0);
+    }, true);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pasang); else pasang();
   window.addEventListener('load', pasang);
@@ -8682,7 +8743,7 @@
     sub: 'Rekap Tahunan sudah bisa dilihat',
     icon: 'date_range',
     items: [
-      ['date_range', 'Rekap Tahunan', 'Lihat pemasukan, pengeluaran, dan sisa uang Anda selama setahun, lengkap dengan grafik per bulan dan kategori terbesar.'],
+      ['date_range', 'Rekap Tahunan', 'Lihat pemasukan, pengeluaran, dan sisa uang Anda selama setahun, lengkap dengan grafik per bulan dan kategori terbesar. Rekening yang bukan uang pribadi bisa dikecualikan.'],
       ['calendar_month', 'Pilih tahun di laporan', 'Laporan Arus Kas dan Tren Pengeluaran sekarang punya pilihan tahun, jadi data tahun lalu tetap bisa dibuka.'],
       ['calculate', 'Menu Rekapitulasi & Kalkulator', function () {
         return pemilik() ? 'Pengguna lain kini juga punya menu Rekapitulasi dan Kalkulator sendiri.'
@@ -11680,6 +11741,7 @@
           <div class="kpy-top">
             <label for="yearly-year-select">Tahun</label>
             <select id="yearly-year-select" onchange="renderYearlyRecap(true)" class="p-2 border rounded-xl text-xs font-bold bg-surface text-on-surface outline-none cursor-pointer"></select>
+            <button type="button" id="yearly-acc-btn" onclick="kpYearAccounts()" class="p-2 border rounded-xl text-xs font-bold bg-surface text-on-surface cursor-pointer inline-flex items-center gap-1.5"><span class="material-symbols-outlined text-sm leading-none text-gray-400" aria-hidden="true">account_balance_wallet</span><span id="yearly-acc-label">Semua rekening</span></button>
             <span class="cnt" id="yearly-count"></span>
           </div>
           <div id="yearly-body" class="space-y-4"></div>
@@ -11850,7 +11912,7 @@
 
       <div class="space-y-2 text-xs">
         <p class="text-[11px] text-gray-600 dark:text-gray-300 leading-relaxed">
-          Hilangkan tanda centang pada rekening yang <b>bukan uang pribadi Anda</b> (seperti Kas Kecil kantor, dana titipan, atau modal pihak lain). Rekening yang tidak dicentang otomatis <b>tidak dihitung</b> dalam <b>Ketahanan Kas (Runway)</b> maupun <b>Zakat Maal</b>.
+          Hilangkan tanda centang pada rekening yang <b>bukan uang pribadi Anda</b> (seperti Kas Kecil kantor, dana titipan, atau modal pihak lain). Rekening yang tidak dicentang, beserta transaksinya, <b>tidak dihitung</b> dalam <b>Rekap Tahunan</b><span id="runway-modal-owner-note">, <b>Ketahanan Kas (Runway)</b>, maupun <b>Zakat Maal</b></span>.
         </p>
         <div id="runway-modal-account-list" class="space-y-2 max-h-64 overflow-y-auto p-1 pr-2">
           <!-- Rendered dynamically -->
@@ -13809,7 +13871,7 @@
                       <div class="flex items-center justify-between flex-wrap gap-1 border-b border-outline-variant/40 pb-1.5">
                         <span class="font-bold text-gray-700 dark:text-gray-200 flex items-center gap-1.5">
                           <span class="material-symbols-outlined text-sm text-indigo-600">account_balance_wallet</span>
-                          <span>Rekening Kas Pribadi yang Dihitung (Runway & Zakat)</span>
+                          <span>Rekening Kas Pribadi yang Dihitung (Rekap Tahunan, Runway & Zakat)</span>
                         </span>
                         <span class="text-[10px] text-gray-400">Hilangkan centang jika bukan uang pribadi</span>
                       </div>
@@ -19066,11 +19128,14 @@ function hideSplashScreenAndTriggerAlerts() {
       if (globalData.zakatDeductDebt === undefined) globalData.zakatDeductDebt = false;
       if (globalData.zakatHaulStartDate === undefined) globalData.zakatHaulStartDate = "";
       if (globalData.runwayExcludedAccounts === undefined) globalData.runwayExcludedAccounts = [];
-      // Auto-detect rekening Kas Kecil / Petty Cash jika ada di daftar akun
+      // Auto-detect rekening Kas Kecil / Petty Cash jika ada di daftar akun.
+      // Hanya sekali untuk tiap rekening (dicatat di runwayAutoSeen): kalau pengguna mencentangnya lagi, pilihannya tidak ditimpa saat aplikasi dibuka ulang.
+      if (!Array.isArray(globalData.runwayAutoSeen)) globalData.runwayAutoSeen = [];
       if (globalData.accounts && Array.isArray(globalData.accounts)) {
         globalData.accounts.forEach(a => {
-          if (/kas\s*kecil|petty/i.test(a) && !globalData.runwayExcludedAccounts.includes(a)) {
-            globalData.runwayExcludedAccounts.push(a);
+          if (/kas\s*kecil|petty/i.test(a) && !globalData.runwayAutoSeen.includes(a)) {
+            globalData.runwayAutoSeen.push(a);
+            if (!globalData.runwayExcludedAccounts.includes(a)) globalData.runwayExcludedAccounts.push(a);
           }
         });
       }
