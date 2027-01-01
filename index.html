@@ -1321,64 +1321,6 @@
 })();
   </script>
   <script>
-/* Rekapitulasi ringkas di Beranda (mode pengguna 3 menu): ikon + keterangan, di bawah Saldo Per Akun */
-(function () {
-  if (window.__kprekap) return;
-  window.__kprekap = true;
-  function $(id) { return document.getElementById(id); }
-  var S = '#dashboard-rekap-slot.kprk ';
-  var css =
-    S + '#rekap-content{background:var(--ui-card,#fff);border:1px solid var(--ui-border,#e5e7eb);border-radius:20px;box-shadow:var(--ui-shadow);padding:14px 10px 10px;gap:0}' +
-    S + '#rekap-content>div:first-child{padding:0 6px 10px}' +
-    S + '#rekap-content>div:first-child h2{font-size:15px!important;line-height:1.3}' +
-    S + '#rekap-content>div:first-child p{display:none}' +
-    S + '#rekap-content>.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 2px;margin-top:0}' +
-    '@media (min-width:640px){' + S + '#rekap-content>.grid{grid-template-columns:repeat(9,minmax(0,1fr))}}' +
-    S + '#rekap-content>.grid>div{background:transparent!important;border:0!important;box-shadow:none!important;padding:4px 2px!important;border-radius:14px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;text-align:center!important;gap:6px}' +
-    S + '#rekap-content>.grid>div:active{background:var(--ui-card-2,#f1f5f9)!important}' +
-    '@media (hover:hover){' + S + '#rekap-content>.grid>div:hover{background:var(--ui-card-2,#f1f5f9)!important}}' +
-    S + '#rekap-content>.grid>div>div:first-child{justify-content:center!important}' +
-    S + '#rekap-content>.grid>div>div:first-child>.material-symbols-outlined{display:none!important}' +
-    S + '#rekap-content>.grid>div>div:first-child>div{width:44px!important;height:44px!important;border-radius:15px!important;transform:none!important}' +
-    S + '#rekap-content>.grid>div>div:first-child>div .material-symbols-outlined{font-size:24px!important}' +
-    S + '#rekap-content>.grid>div>div:last-child{margin-top:0!important}' +
-    S + '#rekap-content>.grid>div h4{font-size:10.5px!important;font-weight:600!important;line-height:1.25!important;color:var(--ui-text,#101828)!important;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}' +
-    S + '#rekap-content>.grid>div p{display:none!important}';
-  function apply() {
-    var slot = $('dashboard-rekap-slot'), grid = $('account-grid');
-    if (!slot || !grid) return;
-    var sec = grid.closest('section');
-    if (!$('kprekap-css')) { var st = document.createElement('style'); st.id = 'kprekap-css'; st.textContent = css; document.head.appendChild(st); }
-    var user = !slot.classList.contains('hidden') && slot.querySelector('#rekap-content');
-    if (user) {
-      if (sec && sec.nextElementSibling !== slot) sec.parentNode.insertBefore(slot, sec.nextElementSibling);
-      slot.classList.add('kprk');
-      Array.prototype.forEach.call(slot.querySelectorAll('#rekap-content>.grid>div[onclick]'), function (c) {
-        var m = /openRecapModal\('([a-z]+)'\)/.exec(c.getAttribute('onclick') || ''), h = c.querySelector('h4');
-        if (!m || !h) return;
-        if (!h.getAttribute('data-full')) h.setAttribute('data-full', h.textContent);
-        
-        c.title = h.getAttribute('data-full');
-      });
-    } else {
-      slot.classList.remove('kprk');
-      Array.prototype.forEach.call(document.querySelectorAll('#rekap-content h4[data-full]'), function (h) { h.textContent = h.getAttribute('data-full'); });
-    }
-  }
-  window.kpRekapCompact = apply;
-  function wrap() {
-    var f = window.applyNavigationConfig;
-    if (typeof f === 'function' && !f.__kprekap) {
-      var w = function () { var r = f.apply(this, arguments); try { apply(); } catch (e) {} return r; };
-      for (var _k in f) w[_k] = f[_k]; w.__kprekap = true; window.applyNavigationConfig = w;
-    }
-    apply();
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(wrap, 0); }); else setTimeout(wrap, 0);
-  window.addEventListener('load', function () { setTimeout(wrap, 60); });
-})();
-  </script>
-  <script>
 /* Banner PIN Pribadi: kalimat khusus akun uji coba + warna terbaca di tema terang */
 (function () {
   if (window.__kptoken) return;
@@ -2073,7 +2015,6 @@
     /* kartu di Rekapitulasi (pengguna tanpa menu Kalkulator) + layar penuh */
     '.kpt-ic{position:relative;overflow:visible!important;background:rgba(14,116,144,.14);color:#0e7490}html.dark .kpt-ic{background:rgba(34,211,238,.14);color:#67e8f9}#kpt-entry:hover{border-color:#0e7490}' +
     '.kpt-new{position:absolute;top:-7px;right:-12px;z-index:3;background:#e11d48;color:#fff;font-size:8.5px;font-weight:900;letter-spacing:.04em;line-height:1;padding:3px 5px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(225,29,72,.4);pointer-events:none;white-space:nowrap}html.dark .kpt-new{border-color:#1e293b}' +
-    '@media(min-width:640px){#dashboard-rekap-slot.kprk #rekap-content>.grid.kpt-plus{grid-template-columns:repeat(10,minmax(0,1fr))}}' +
     '#kpt-ov{position:fixed;inset:0;z-index:9990;background:#f8fafc;display:flex;flex-direction:column}html.dark #kpt-ov{background:#0f172a}' +
     '#kpt-ov .hd{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 12px;border-bottom:1px solid rgba(148,163,184,.25);background:inherit}' +
     '#kpt-ov .hd button{width:40px;height:40px;border-radius:12px;border:0;background:rgba(148,163,184,.15);color:inherit;display:grid;place-items:center;cursor:pointer}' +
@@ -2275,7 +2216,7 @@
     st[key] = b.getAttribute('data-v'); paint();
   }
 
-  /* ---------- untuk pengguna tanpa menu Kalkulator: kartu di Rekapitulasi, dibuka layar penuh ---------- */
+  /* ---------- bila menu Kalkulator disembunyikan (pemilik, lewat Setup): kartu di Rekapitulasi, dibuka layar penuh ---------- */
   var rumah = null;
   function onEsc(e) { if (e.key === 'Escape' && $('kpt-ov')) tutup(); }
   function tutup() {
@@ -2321,7 +2262,6 @@
     var c = $('kpt-entry'), perlu = !kalkulatorTampil();
     if (perlu && !c) { addCss(); grid.appendChild(kartuRekap()); }
     else if (!perlu && c) c.remove();
-    grid.classList.toggle('kpt-plus', perlu);
   }
   var diamati = false;
   function amati() {
@@ -3043,6 +2983,8 @@
     install: { l: 'Cara pasang di layar utama', i: 'install_mobile', run: function () { answer('instal'); } },
     upgrade: { l: 'Naik paket', i: 'upgrade', run: function () { openUpgrade(); } },
     pajak: { l: 'Buka Hitung Pajak', i: 'percent', run: function () { close(); try { kpTaxOpen(); } catch (e) {} } },
+    kalkulator: { l: 'Buka menu Kalkulator', i: 'calculate', run: function () { close(); try { navTo('kalkulator'); } catch (e) {} } },
+    rekap: { l: 'Buka menu Rekapitulasi', i: 'analytics', run: function () { close(); try { navTo('rekapitulasi'); } catch (e) {} } },
     report: { l: 'Laporkan ke tim', i: 'support_agent', run: function () { openReport(); } },
     check: { l: 'Cek akun saya', i: 'health_and_safety', run: function () { showDiag(); } }
   };
@@ -3232,9 +3174,17 @@
       k: 'emas|perak|logam mulia|antam|galeri 24|harga emas|buyback|aset|investasi emas',
       a: '<ul><li>Catat emas/perak di <b>Rekapitulasi › Aset & Emas</b> (jumlah gram, harga saat dibeli, tanggal).</li><li>Nilainya mengikuti <b>harga jual kembali (buyback) terbaru</b> otomatis, lengkap dengan untung/ruginya.</li><li>Untuk perhiasan, nilai bisa diisi manual.</li></ul>',
       act: [] },
+    { id: 'rekap', c: 'fitur', t: 'Menu Rekapitulasi',
+      k: 'rekapitulasi|menu rekapitulasi|rekapitulasi hilang|rekap hilang|di mana rekapitulasi|ringkasan keuangan',
+      a: '<p><b>Rekapitulasi</b> sekarang punya menu sendiri (dulu di bagian bawah Beranda). Isinya: Monthly Budgeting, Invest/Savings, Sinking Fund, Financial Goals, Piutang, Utang & Cicilan, Aset & Emas, Tren Pengeluaran, dan Laporan Arus Kas. Ketuk kartunya untuk melihat rincian.</p>',
+      act: ['rekap'] },
+    { id: 'kalkulator', c: 'fitur', t: 'Menu Kalkulator',
+      k: 'kalkulator|menu kalkulator|alat hitung|pembagi anggaran|bagi anggaran|bagi gaji|konversi mata uang|kurs|mata uang asing|simulasi emas|simulasi beli emas',
+      a: '<p>Menu <b>Kalkulator</b> berisi alat hitung:</p><ul><li><b>Kalkulator</b>: hitung biasa dan ilmiah.</li><li><b>Pembagi Anggaran</b>: membagi gaji atau dana masuk ke pos pengeluaran.</li><li><b>Konversi Mata Uang</b>: kurs terbaru antar mata uang.</li><li><b>Simulasi Beli Emas & Perak</b>: dapat berapa gram dan perkiraan untung saat dijual kembali.</li><li><b>Hitung Pajak</b>: pajak gaji, usaha UMKM, PPN, dan pajak tahunan.</li></ul>',
+      act: ['kalkulator'] },
     { id: 'pajak', c: 'fitur', t: 'Hitung pajak (gaji, usaha, PPN)',
       k: 'pajak|pph|pph 21|ppn|ptkp|spt|pajak gaji|pajak usaha|pajak umkm|hitung pajak|potongan gaji',
-      a: '<p><b>Hitung Pajak</b> menghitung pajak gaji karyawan (PPh 21), pajak usaha UMKM 0,5%, PPN, dan perkiraan pajak tahunan pribadi. Isi angkanya, hasil langsung muncul.</p><p>Hasilnya perkiraan menurut aturan yang berlaku, bukan pengganti hitungan resmi.</p>',
+      a: '<p><b>Hitung Pajak</b> menghitung pajak gaji karyawan (PPh 21), pajak usaha UMKM 0,5%, PPN, dan perkiraan pajak tahunan pribadi. Isi angkanya, hasil langsung muncul.</p><p>Letaknya di menu <b>Kalkulator</b> › Hitung Pajak.</p><p>Hasilnya perkiraan menurut aturan yang berlaku, bukan pengganti hitungan resmi.</p>',
       act: ['pajak'] },
     { id: 'laporan', c: 'fitur', t: 'Laporan arus kas',
       k: 'laporan|arus kas|cashflow|grafik|rekap bulanan|analisis|pemasukan bulan|pengeluaran bulan',
@@ -5825,6 +5775,7 @@
 
   function setMode(m) {
     if (m !== 'ilmiah' && m !== 'tulis') m = 'biasa';
+    if (m === 'tulis' && !isOwner()) m = 'biasa';
     S.mode = m;
     try { localStorage.setItem(LS_MODE, m); } catch (e) {}
     var p = $('calc-sub-hitung'); if (!p) return;
@@ -6103,18 +6054,21 @@
     var menu = document.querySelector('#calc-menu-grid .grid'), anyPanel = $('calc-sub-currency');
     if (!menu || !anyPanel) return false;
     var card = $('kpc-menu'), p = $('calc-sub-hitung');
-    if (!isOwner()) { if (card) card.style.display = 'none'; return false; }
+    /* Biasa & Ilmiah untuk semua pengguna. Tulis Tangan memakai AI di server pemilik, jadi tetap khusus pemilik. */
+    var own = isOwner();
     addCss();
     if (!card) {
       card = document.createElement('button');
       card.id = 'kpc-menu'; card.type = 'button';
       card.className = 'p-5 bg-white dark:bg-slate-800 border border-outline-variant rounded-2xl shadow-sm hover:border-primary transition-all text-left flex items-start gap-4 group cursor-pointer';
       card.innerHTML = '<div class="p-3 rounded-xl group-hover:scale-110 transition-transform" style="background:rgba(37,99,235,.12);color:#2563eb"><span class="material-symbols-outlined text-2xl">calculate</span></div>' +
-        '<div><h3 class="font-bold text-sm text-on-surface group-hover:text-primary">Kalkulator</h3><p class="text-[11px] text-gray-500 mt-1">Kalkulator biasa dan ilmiah, plus mode tulis tangan: tulis hitungan dengan jari atau pena, jawabannya muncul sendiri.</p></div>';
+        '<div><h3 class="font-bold text-sm text-on-surface group-hover:text-primary">Kalkulator</h3><p class="text-[11px] text-gray-500 mt-1"></p></div>';
       card.onclick = function () { try { openCalcSub('calc-sub-hitung'); } catch (e) {} if (!window.MutationObserver) { sync(); setMode(S.mode); } };
       menu.insertBefore(card, menu.firstElementChild);
     }
     card.style.display = '';
+    var ket = card.querySelector('p'), teks = own ? 'Kalkulator biasa dan ilmiah, plus mode tulis tangan: tulis hitungan dengan jari atau pena, jawabannya muncul sendiri.' : 'Kalkulator biasa dan ilmiah untuk hitung cepat sehari-hari.';
+    if (ket && ket.textContent !== teks) ket.textContent = teks;
     if (!p) {
       p = document.createElement('div');
       p.id = 'calc-sub-hitung';
@@ -6126,6 +6080,9 @@
       var m = 'biasa'; try { m = localStorage.getItem(LS_MODE) || 'biasa'; } catch (e) {}
       S.mode = m;
     }
+    var tb = p.querySelector('.kpc-seg button[data-mode="tulis"]');
+    if (tb) tb.style.display = own ? '' : 'none';
+    if (!own && S.mode === 'tulis') S.mode = 'biasa';
     return true;
   }
   function sync() {
@@ -8378,19 +8335,23 @@
 /* Banner pengumuman "Update gratis": muncul sekali saat pengguna membuka aplikasi, ditutup dengan tombol X */
 (function () {
   'use strict';
+  function pemilik() { try { return typeof isOwnerDevice === 'function' && isOwnerDevice(); } catch (e) { return false; } }
   var NEWS = {
-    id: 'upd-2027-01-pajak',
+    id: 'upd-2027-01-menu',
     title: 'Update Gratis',
-    sub: 'Fitur baru sudah bisa dipakai',
-    icon: 'percent',
+    sub: 'Menu Rekapitulasi & Kalkulator untuk semua',
+    icon: 'calculate',
     items: [
-      ['percent', 'Hitung Pajak', 'Hitung pajak gaji karyawan (PPh 21), pajak usaha UMKM 0,5%, PPN, dan perkiraan pajak tahunan pribadi.'],
-      ['touch_app', 'Cara membukanya', function () {
-        var n = document.getElementById('nav-calc') || document.getElementById('dnav-calc');
-        return (n && n.style.display !== 'none') ? 'Buka menu Kalkulator, lalu pilih Hitung Pajak.' : 'Ketuk kartu Hitung Pajak di bagian Rekapitulasi pada Beranda.';
+      ['calculate', 'Menu Kalkulator', function () {
+        return pemilik() ? 'Pengguna lain kini juga punya menu Kalkulator: Kalkulator, Pembagi Anggaran, Konversi Mata Uang, Simulasi Beli Emas & Perak, dan Hitung Pajak.'
+          : 'Kalkulator, Pembagi Anggaran, Konversi Mata Uang, Simulasi Beli Emas & Perak, dan Hitung Pajak dalam satu menu.';
+      }],
+      ['analytics', 'Menu Rekapitulasi', function () {
+        return pemilik() ? 'Rekapitulasi pengguna lain kini punya menu sendiri, sama seperti di akun Anda.'
+          : 'Rekapitulasi kini punya menu sendiri, tidak lagi di bagian bawah Beranda.';
       }]
     ],
-    cta: ['Coba Hitung Pajak', function () { try { kpTaxOpen(); } catch (e) {} }]
+    cta: ['Buka Kalkulator', function () { try { navTo('kalkulator'); } catch (e) {} }]
   };
   var KEY = 'KP_NEWS_SEEN';
   function $(id) { return document.getElementById(id); }
@@ -12188,7 +12149,7 @@
       <span class="material-symbols-outlined text-base animate-pulse">movie</span>
       <span class="truncate">🎬 Mode Demo Iklan Aktif • Cloud & Drive Pribadi Terkunci Aman</span>
     </div>
-    <button id="btn-demo-view-toggle" onclick="toggleDemoView()" title="Ganti tampilan akun demo: Pemilik (5 menu) atau Pengguna (3 menu)" class="px-3 py-1 bg-white/90 text-slate-900 hover:bg-white rounded-lg text-[11px] font-extrabold flex items-center gap-1 active:scale-95 transition-all cursor-pointer shrink-0 ml-auto">
+    <button id="btn-demo-view-toggle" onclick="toggleDemoView()" title="Ganti tampilan akun demo: Pemilik (semua fitur) atau Pengguna (seperti pembeli)" class="px-3 py-1 bg-white/90 text-slate-900 hover:bg-white rounded-lg text-[11px] font-extrabold flex items-center gap-1 active:scale-95 transition-all cursor-pointer shrink-0 ml-auto">
       <span class="material-symbols-outlined text-xs">swap_horiz</span>
       <span class="hidden sm:inline">Tampilan:</span> <span id="demo-view-label">Pemilik</span>
     </button>
@@ -12615,8 +12576,6 @@
 
       </div><!-- /dash-chart-cal-grid -->
 
-      <!-- Untuk pengguna selain pemilik, Rekapitulasi ditampilkan di sini (menu bawah cukup 3 tombol) -->
-      <section id="dashboard-rekap-slot" class="hidden"></section>
 
       <footer class="pt-6 pb-2 text-center border-t border-outline-variant/50"><p class="text-[10px] text-gray-400 font-medium tracking-widest uppercase">Copyright © 2026 Sambarang Production</p></footer>
     </div>
@@ -13947,7 +13906,7 @@
       <div id="calc-menu-grid" class="space-y-4">
         <div>
           <h2 class="font-headline-md font-bold text-on-surface text-xl">Kalkulator Bisnis & Finansial</h2>
-          <p class="text-xs text-gray-500">Pilih alat bantu perhitungan untuk merencanakan usaha Anda.</p>
+          <p class="text-xs text-gray-500">Pilih alat hitung yang Anda perlukan.</p>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
@@ -18730,7 +18689,7 @@ function hideSplashScreenAndTriggerAlerts() {
 
       if (globalData.appPin === undefined) globalData.appPin = globalData.ownerPassword || "123";
       if (!globalData.cloudUrl) globalData.cloudUrl = "";
-      if (globalData.enableCalculator === undefined) globalData.enableCalculator = true; // tetap khusus pemilik (lihat applyNavigationConfig)
+      if (globalData.enableCalculator === undefined) globalData.enableCalculator = true; // menu Kalkulator untuk semua; hanya pemilik yang bisa menyembunyikannya
       if (globalData.enableRunwayMeter === undefined) globalData.enableRunwayMeter = true;
       if (globalData.enableCountdownGoals === undefined) globalData.enableCountdownGoals = true;
       if (globalData.enableZakatHub === undefined) globalData.enableZakatHub = true;
@@ -18786,7 +18745,7 @@ function hideSplashScreenAndTriggerAlerts() {
     
     function isOwnerDevice() {
       // Akun resmi Pemilik / Developer (Muh Akbar & Sambarang) serta Akun Demo Iklan (Showcase Showcase)
-      // Akun Demo Iklan dengan "Tampilan: Pengguna" -> tampil persis seperti pembeli (3 menu)
+      // Akun Demo Iklan dengan "Tampilan: Pengguna" -> tampil persis seperti pembeli (tanpa fitur khusus pemilik)
       if (isDemoContext() && isDemoBuyerView()) return false;
       let lic = (typeof getSavedLicense === 'function') ? getSavedLicense() : null;
       if (lic) {
@@ -18827,8 +18786,8 @@ function hideSplashScreenAndTriggerAlerts() {
     }
     
     function toggleCalculatorFeature(val) {
-      // Kalkulator khusus pemilik; tombol ini menampilkan / menyembunyikan menunya
-      if (!isOwnerDevice()) val = false;
+      // Tombol ini hanya ada di Setup pemilik: menampilkan / menyembunyikan menu Kalkulator di akunnya
+      if (!isOwnerDevice()) return;
       globalData.enableCalculator = !!val;
       saveStorageData();
       let navCalc = document.getElementById('nav-calc');
@@ -19866,7 +19825,7 @@ function formatReadableSheets(ss, parsed) {
       updateDemoViewButton();
     }
 
-    // Akun Demo Iklan bisa ditampilkan seperti Pemilik (5 menu) atau seperti Pengguna/pembeli (3 menu)
+    // Akun Demo Iklan bisa ditampilkan seperti Pemilik (semua fitur) atau seperti Pengguna/pembeli
     function isDemoContext() {
       try {
         if (localStorage.getItem('KEUANGANKU_IS_DEMO_MODE') === 'true') return true;
@@ -19880,7 +19839,7 @@ function formatReadableSheets(ss, parsed) {
     }
     function updateDemoViewButton() {
       let lbl = document.getElementById('demo-view-label');
-      if (lbl) lbl.textContent = isDemoBuyerView() ? 'Pengguna (3 menu)' : 'Pemilik (5 menu)';
+      if (lbl) lbl.textContent = isDemoBuyerView() ? 'Pengguna' : 'Pemilik';
     }
     function toggleDemoView() {
       let toBuyer = !isDemoBuyerView();
@@ -19890,7 +19849,7 @@ function formatReadableSheets(ss, parsed) {
       try { applyNavigationConfig(); } catch(e) {}
       navTo('dashboard');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      showSyncToast(toBuyer ? '👤 Tampilan Pengguna: Beranda, Transaksi, Setup' : '👑 Tampilan Pemilik: 5 menu lengkap');
+      showSyncToast(toBuyer ? '👤 Tampilan Pengguna: seperti akun pembeli' : '👑 Tampilan Pemilik: semua fitur');
     }
 
     // ===== Kartu rekening di Beranda: salin nomor rekening & catat transaksi untuk rekening itu =====
@@ -20290,16 +20249,7 @@ function formatReadableSheets(ss, parsed) {
       // Mode demo iklan dipertahankan hingga pengguna klik Kembalikan Data Asli
 
       let isOwner = isOwnerDevice();
-      let navCalc = document.getElementById('nav-calc');
-      let dnavCalc = document.getElementById('dnav-calc');
-      // Kalkulator HANYA BISA aktif jika ini adalah perangkat pemilik terverifikasi (terhubung ke Cloud pribadi)
-      if (globalData.enableCalculator !== false) {
-        if (navCalc) navCalc.style.display = 'flex';
-        if (dnavCalc) dnavCalc.style.display = 'inline-flex';
-      } else {
-        if (navCalc) navCalc.style.display = 'none';
-        if (dnavCalc) dnavCalc.style.display = 'none';
-      }
+      // Menu Rekapitulasi & Kalkulator diatur di applyNavigationConfig
       if (typeof applyNavigationConfig === 'function') applyNavigationConfig();
 
       let ownerSection = document.getElementById('setup-owner-feature-section');
@@ -20326,7 +20276,38 @@ function formatReadableSheets(ss, parsed) {
     }
 
     
-    // === REKAPITULASI & 5-MENU NAVIGASI KHUSUS AKUN PEMILIK ===
+    // === MENU NAVIGASI: 5 menu untuk semua pengguna (Beranda, Rekapitulasi, Transaksi, Kalkulator, Setup) ===
+    // Alat Kalkulator yang dibuka untuk pengguna selain pemilik. Alat lain (HPP, Invoice, Modal Usaha, Murabahah) khusus pemilik.
+    const CALC_TOOLS_FOR_ALL = ['calc-sub-hitung', 'calc-sub-budget-allocator', 'calc-sub-currency', 'calc-sub-emas', 'calc-sub-pajak'];
+    // Kartu yang dipasang modul lain tidak membawa nama alatnya di onclick, jadi dicatat di sini
+    const CALC_CARD_TOOL = { 'kpc-menu': 'calc-sub-hitung', 'kpgold-menu': 'calc-sub-emas', 'kptax-menu': 'calc-sub-pajak' };
+    function isCalcToolAllowed(subId) {
+      let isOwner = (typeof isOwnerDevice === 'function') ? isOwnerDevice() : false;
+      return isOwner || CALC_TOOLS_FOR_ALL.indexOf(subId) !== -1;
+    }
+    // Menu Kalkulator tampil untuk semua. Hanya pemilik yang punya tombol untuk menyembunyikannya (Setup > Fitur Khusus Pemilik).
+    function isCalculatorMenuOn() {
+      let isOwner = (typeof isOwnerDevice === 'function') ? isOwnerDevice() : false;
+      return !isOwner || !globalData || globalData.enableCalculator !== false;
+    }
+    // Sembunyikan kartu alat yang bukan untuk pengguna ini. Kartu yang tidak dikenal dianggap khusus pemilik.
+    function applyCalcToolAccess() {
+      let wrap = document.getElementById('calc-menu-grid');
+      let grid = wrap ? wrap.querySelector('div.grid') : null;
+      if (!grid) return;
+      Array.prototype.forEach.call(grid.children, b => {
+        if (b.tagName !== 'BUTTON') return;
+        let m = (b.getAttribute('onclick') || '').match(/openCalcSub\('([\w-]+)'\)/);
+        let tool = m ? m[1] : CALC_CARD_TOOL[b.id];
+        let hide = !(tool && isCalcToolAllowed(tool));
+        if (b.classList.contains('hidden') !== hide) b.classList.toggle('hidden', hide);
+      });
+      // Kartu dari modul lain (Kalkulator, Emas, Pajak, Invoice) dipasang belakangan: periksa lagi saat ada kartu baru
+      if (!wrap.__kpAccess && window.MutationObserver) {
+        wrap.__kpAccess = true;
+        new MutationObserver(() => { try { applyCalcToolAccess(); } catch(e) {} }).observe(wrap, { childList: true, subtree: true });
+      }
+    }
     function applyNavigationConfig() {
       let isOwner = (typeof isOwnerDevice === 'function') ? isOwnerDevice() : true;
       let navRekap = document.getElementById('nav-rekap');
@@ -20334,27 +20315,13 @@ function formatReadableSheets(ss, parsed) {
       let navCalc = document.getElementById('nav-calc');
       let dnavCalc = document.getElementById('dnav-calc');
 
-      // Rekapitulasi: pemilik punya menu sendiri; pengguna lain melihatnya di Beranda (menu bawah 3 tombol).
-      // Kalkulator: KHUSUS PEMILIK (bisa disembunyikan di Setup).
-      if (navRekap) navRekap.style.display = isOwner ? 'flex' : 'none';
-      if (dnavRekap) dnavRekap.style.display = isOwner ? 'inline-flex' : 'none';
-      try {
-        let rekapContent = document.getElementById('rekap-content');
-        let rekapPage = document.getElementById('page-rekapitulasi');
-        let dashSlot = document.getElementById('dashboard-rekap-slot');
-        if (rekapContent && rekapPage && dashSlot) {
-          if (isOwner) {
-            if (rekapContent.parentElement !== rekapPage) rekapPage.appendChild(rekapContent);
-            dashSlot.classList.add('hidden');
-          } else {
-            if (rekapContent.parentElement !== dashSlot) dashSlot.appendChild(rekapContent);
-            dashSlot.classList.remove('hidden');
-          }
-        }
-      } catch(eRk) { console.warn('Posisi Rekapitulasi:', eRk); }
-      let calcOn = isOwner && (!globalData || globalData.enableCalculator !== false);
+      // Rekapitulasi dan Kalkulator: menu sendiri untuk semua pengguna.
+      if (navRekap) navRekap.style.display = 'flex';
+      if (dnavRekap) dnavRekap.style.display = 'inline-flex';
+      let calcOn = isCalculatorMenuOn();
       if (navCalc) navCalc.style.display = calcOn ? 'flex' : 'none';
       if (dnavCalc) dnavCalc.style.display = calcOn ? 'inline-flex' : 'none';
+      try { applyCalcToolAccess(); } catch(eCt) { console.warn('Kartu Kalkulator:', eCt); }
       // Lisensi tersimpan belum membawa tanda pemilik dari server: tanyakan ke server sekarang (sekali)
       try {
         let licNav = getSavedLicense();
@@ -20423,12 +20390,6 @@ function formatReadableSheets(ss, parsed) {
         syncWithCloud(false); 
       }
       else if (page === 'rekapitulasi') {
-        // Pengguna lain: Rekapitulasi ada di Beranda
-        if (!isOwnerDevice()) {
-          navTo('dashboard');
-          setTimeout(() => { let s = document.getElementById('dashboard-rekap-slot'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 200);
-          return;
-        }
         document.getElementById('page-rekapitulasi').classList.remove('hidden');
         let nr = document.getElementById('nav-rekap'); if(nr) nr.className = "flex-1 flex flex-col items-center py-1 text-primary font-bold cursor-pointer transition-all";
         let dnr = document.getElementById('dnav-rekap'); if(dnr) dnr.className = "px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-blue-50 text-primary ring-1 ring-inset ring-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:ring-blue-400/30 transition-all flex items-center gap-1.5 cursor-pointer";
@@ -20474,11 +20435,12 @@ function formatReadableSheets(ss, parsed) {
         renderSetupView(); 
       } 
       else if (page === 'kalkulator') {
-        // Kalkulator KHUSUS PEMILIK (dan bisa disembunyikan lewat Setup)
-        if (!isOwnerDevice() || (globalData && globalData.enableCalculator === false)) {
+        // Kalkulator untuk semua pengguna (pemilik bisa menyembunyikan menunya lewat Setup)
+        if (!isCalculatorMenuOn()) {
           navTo('dashboard');
           return;
         }
+        try { applyCalcToolAccess(); } catch(eCt) {}
         document.getElementById('page-kalkulator').classList.remove('hidden'); 
         let navCalc = document.getElementById('nav-calc'); 
         if (navCalc) navCalc.className = "flex-1 flex flex-col items-center py-1 text-primary font-bold cursor-pointer transition-all"; 
@@ -20626,6 +20588,8 @@ function formatReadableSheets(ss, parsed) {
     }
 
     function openCalcSub(subId) {
+      // Alat khusus pemilik tidak dibuka untuk pengguna lain
+      if (!isCalcToolAllowed(subId)) { backToCalcMenu(); return; }
       document.getElementById('calc-menu-grid').classList.add('hidden'); document.getElementById('calc-sub-container').classList.remove('hidden');
       document.querySelectorAll('.calc-sub-item').forEach(el => el.classList.add('hidden')); document.getElementById(subId).classList.remove('hidden');
       if (subId === 'calc-sub-budget-allocator' && typeof initBudgetAllocator === 'function') {
